@@ -1,11 +1,11 @@
 "use client";
 
 import { switchBlock, switchFollow, getOrCreateConversation } from "@/lib/actions";
-import { useOptimistic, useState } from "react";
+import { startTransition, useOptimistic, useState } from "react";
 import { useRouter } from "next/navigation";
 
 export default function UserInfoCardInteractions({
-  userId, currentUserId, isUserBlocked, isFollowing, isFollowingSent,
+  userId, currentUserId, isUserBlocked, isFollowing, isFollowingSent, acceptsRequests = true,
 }) {
   const [userState, setUserState] = useState({
     following: isFollowing,
@@ -24,18 +24,24 @@ export default function UserInfoCardInteractions({
             following: state.following && false,
             followingRequestSent: !state.following && !state.followingRequestSent ? true : false,
           }
-        : { ...state, blocked: !state.blocked }
+        : state.blocked
+        ? { ...state, blocked: false }
+        : { blocked: true, following: false, followingRequestSent: false }
   );
 
   const follow = async () => {
     switchOptimisticState("follow");
     try {
       await switchFollow(userId);
-      setUserState((prev) => ({
-        ...prev,
-        following: prev.following && false,
-        followingRequestSent: !prev.following && !prev.followingRequestSent ? true : false,
-      }));
+      // After an await, wrap state updates in startTransition so they stay part of
+      // the action; otherwise the optimistic state drops first and the button flickers.
+      startTransition(() =>
+        setUserState((prev) => ({
+          ...prev,
+          following: prev.following && false,
+          followingRequestSent: !prev.following && !prev.followingRequestSent ? true : false,
+        }))
+      );
     } catch (error) { console.log(error); }
   };
 
@@ -43,7 +49,15 @@ export default function UserInfoCardInteractions({
     switchOptimisticState("block");
     try {
       await switchBlock(userId);
-      setUserState((prev) => ({ ...prev, blocked: !prev.blocked }));
+      // Blocking also removes follows and pending requests on the server
+      // (switchBlock revalidates the page, so the counts refresh too).
+      startTransition(() =>
+        setUserState((prev) =>
+          prev.blocked
+            ? { ...prev, blocked: false }
+            : { blocked: true, following: false, followingRequestSent: false }
+        )
+      );
     } catch (error) { console.log(error); }
   };
 
@@ -60,15 +74,26 @@ export default function UserInfoCardInteractions({
 
   return (
     <div className="flex flex-col gap-2 pt-2 border-t border-gray-100">
+      {!optimisticState.blocked && (
+      <>
+      {!acceptsRequests && !optimisticState.following && !optimisticState.followingRequestSent ? (
+        <button
+          disabled
+          className="w-full bg-gray-100 text-gray-600 py-2 rounded-xl text-sm font-semibold cursor-not-allowed"
+        >
+          Not accepting friend requests
+        </button>
+      ) : (
       <form action={follow}>
-        <button className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-xl text-sm font-semibold transition-all duration-200 hover:shadow-md hover:shadow-blue-200">
+        <button className="w-full bg-blue-600 hover:bg-blue-700 text-white py-2 rounded-xl text-sm font-semibold transition-colors">
           {optimisticState.following
-            ? "✓ Following"
+            ? "Following"
             : optimisticState.followingRequestSent
-            ? "Request Sent"
-            : "+ Follow"}
+            ? "Request sent"
+            : "Follow"}
         </button>
       </form>
+      )}
 
       <button
         onClick={message}
@@ -86,6 +111,8 @@ export default function UserInfoCardInteractions({
           </>
         )}
       </button>
+      </>
+      )}
 
       <form action={block}>
         <button className="w-full text-sm text-red-500 hover:text-red-600 hover:bg-red-50 py-1.5 rounded-xl transition-all duration-200 font-medium">

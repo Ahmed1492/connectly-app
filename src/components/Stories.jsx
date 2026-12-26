@@ -24,23 +24,10 @@ export default async function Stories() {
         // Grather This Date
         gt: new Date(),
       },
-      OR: [
-        // Story >> User >> Followers >> FollowerId
-        {
-          user: {
-            followers: {
-              some: {
-                followerId: {
-                  in: ids,
-                },
-              },
-            },
-          },
-        },
-        {
-          userId: currentUserId,
-        },
-      ],
+      // My own stories and stories from people I follow
+      userId: { in: ids },
+      // Others' stories set to "Only me" (Settings › Story privacy) stay hidden.
+      OR: [{ userId: currentUserId }, { user: { storyVisibility: "followers" } }],
     },
     include: {
       user: true,
@@ -48,10 +35,10 @@ export default async function Stories() {
   });
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 overflow-x-auto scrollbar-hidden">
-      <div className="flex gap-4 w-max">
+    <section aria-label="Stories" className="overflow-x-auto scrollbar-hidden px-1 py-1">
+      <div className="flex gap-5 w-max">
         <StoryList stories={stories} userId={currentUserId} />
       </div>
-    </div>
+    </section>
   );
 }

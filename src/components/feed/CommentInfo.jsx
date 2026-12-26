@@ -3,6 +3,7 @@
 import { deleteComment } from "@/lib/actions";
 import Image from "next/image";
 import React, { useState } from "react";
+import Icon from "@/components/Icon";
 
 export default function CommentInfo({ id, postId, setIsDeleteComment }) {
   const [open, setOpen] = useState(false);
@@ -25,9 +26,10 @@ export default function CommentInfo({ id, postId, setIsDeleteComment }) {
     <div className="relative">
       <button
         onClick={() => setOpen(!open)}
-        className="p-1 rounded-lg hover:bg-gray-100 transition-colors duration-200"
+        aria-label="Comment options"
+        className="p-1 rounded-lg text-gray-400 hover:text-gray-700 hover:bg-gray-100 transition-colors duration-200"
       >
-        <Image src="/more.png" className="cursor-pointer opacity-50 hover:opacity-100 transition-opacity" width={14} height={14} alt="" />
+        <Icon name="more" size={16} />
       </button>
       {open && (
         <div className="absolute top-7 right-0 bg-white border border-gray-100 rounded-xl shadow-lg p-1.5 w-28 flex flex-col z-50 animate-scale-in">

@@ -1,12 +1,13 @@
 import Image from "next/image";
+import Icon from "@/components/Icon";
 
 export default function Ads({ size }) {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4">
       <div className="flex items-center justify-between mb-3">
         <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Sponsored</span>
-        <button className="p-1 rounded-lg hover:bg-gray-100 transition-colors duration-200">
-          <Image src="/more.png" alt="" className="cursor-pointer" width={14} height={14} />
+        <button aria-label="Ad options" className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 transition-colors duration-200">
+          <Icon name="more" size={18} strokeWidth={2.5} />
         </button>
       </div>
       <div className={`flex flex-col ${size === "sm" ? "gap-2" : "gap-3"}`}>

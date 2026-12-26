@@ -5,23 +5,27 @@ import Image from "next/image";
 import Link from "next/link";
 import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/client";
+import Icon from "@/components/Icon";
 
 const exploreLinks = [
-  { href: "/marketplace", src: "/market.png", label: "MarketPlace", color: "bg-orange-100 text-orange-600", desc: "Buy & sell items" },
-  { href: "/events", src: "/events.png", label: "Events", color: "bg-pink-100 text-pink-600", desc: "Upcoming events" },
-  { href: "/groups", src: "/groups.png", label: "Groups", color: "bg-indigo-100 text-indigo-600", desc: "Join communities" },
-  { href: "/videos", src: "/videos.png", label: "Videos", color: "bg-red-100 text-red-600", desc: "Watch & share" },
-  { href: "/search", src: "/news.png", label: "News Feed", color: "bg-teal-100 text-teal-600", desc: "Latest updates" },
-  { href: "/", src: "/courses.png", label: "Courses", color: "bg-cyan-100 text-cyan-600", desc: "Learn something new" },
+  { href: "/marketplace", icon: "marketplace", label: "Marketplace", desc: "Buy & sell items" },
+  { href: "/events", icon: "events", label: "Events", desc: "Upcoming events" },
+  { href: "/groups", icon: "groups", label: "Groups", desc: "Join communities" },
+  { href: "/videos", icon: "videos", label: "Videos", desc: "Watch & share" },
+  { href: "/news", icon: "news", label: "News Feed", desc: "Latest updates" },
+  { href: "/courses", icon: "courses", label: "Courses", desc: "Learn something new" },
 ];
 
 const shortcutLinks = [
-  { href: "/", src: "/posts.png", label: "My Posts" },
-  { href: "/", src: "/albums.png", label: "Albums" },
-  { href: "/", src: "/activity.png", label: "Activity" },
-  { href: "/settings", src: "/settings.png", label: "Settings" },
-  { href: "/search", src: "/search.png", label: "Search" },
+  { href: "/", icon: "posts", label: "My Posts" },
+  { href: "/", icon: "albums", label: "Albums" },
+  { href: "/", icon: "activity", label: "Activity" },
+  { href: "/settings", icon: "settings", label: "Settings" },
+  { href: "/search", icon: "search", label: "Search" },
 ];
+
+const sectionLabel = "text-xs font-semibold text-gray-500 uppercase tracking-wider px-2 mb-2";
+const linkRow = "w-full flex items-center gap-3 px-2 py-2.5 rounded-xl text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors";
 
 export default async function LeftMenue({ type }) {
   const { userId } = await auth();
@@ -46,11 +50,11 @@ export default async function LeftMenue({ type }) {
   }
 
   const mainLinks = [
-    { href: "/", src: "/home.png", label: "Home", color: "bg-blue-100 text-blue-600", badge: null },
-    { href: "/friends", src: "/friends.png", label: "Friends", color: "bg-green-100 text-green-600", badge: friendRequestCount || null },
-    { href: "/messages", src: "/messages.png", label: "Messages", color: "bg-purple-100 text-purple-600", badge: null },
-    { href: "/notifications", src: "/notifications.png", label: "Notifications", color: "bg-red-100 text-red-600", badge: unreadNotifCount || null },
-    { href: "/stories", src: "/stories.png", label: "Stories", color: "bg-yellow-100 text-yellow-600", badge: null },
+    { href: "/", icon: "home", label: "Home", badge: null },
+    { href: "/friends", icon: "friends", label: "Friends", badge: friendRequestCount || null },
+    { href: "/messages", icon: "message", label: "Messages", badge: null },
+    { href: "/notifications", icon: "bell", label: "Notifications", badge: unreadNotifCount || null },
+    { href: "/stories", icon: "stories", label: "Stories", badge: null },
   ];
 
   return (
@@ -72,61 +76,47 @@ export default async function LeftMenue({ type }) {
       )}
 
       {/* Main Navigation */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-3">
-        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-2 mb-2">Navigation</p>
+      <nav aria-label="Main" className="bg-white rounded-2xl border border-gray-200 p-3">
+        <p className={sectionLabel}>Navigation</p>
         {mainLinks.map((item) => (
-          <Link
-            key={item.label}
-            href={item.href}
-            className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-gray-50 text-gray-700 transition-all duration-200 group"
-          >
-            <div className={`w-9 h-9 flex items-center justify-center rounded-xl ${item.color} group-hover:scale-110 transition-transform duration-200 flex-shrink-0`}>
-              <Image src={item.src} width={18} height={18} alt="" className="object-contain" />
-            </div>
-            <span className="font-semibold text-sm flex-1">{item.label}</span>
+          <Link key={item.label} href={item.href} className={linkRow}>
+            <Icon name={item.icon} size={20} className="flex-shrink-0 text-gray-600" />
+            <span className="font-medium text-[15px] flex-1">{item.label}</span>
             {item.badge ? (
-              <span className="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center">
+              <span className="bg-blue-600 text-white text-xs font-semibold px-2 py-0.5 rounded-full">
                 {item.badge > 9 ? "9+" : item.badge}
               </span>
             ) : null}
           </Link>
         ))}
-      </div>
+      </nav>
 
       {/* Explore */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-3">
-        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-2 mb-2">Explore</p>
+      <div className="bg-white rounded-2xl border border-gray-200 p-3">
+        <p className={sectionLabel}>Explore</p>
         {exploreLinks.map((item) => (
-          <Link
-            key={item.label}
-            href={item.href}
-            className="w-full flex items-center gap-3 p-2 rounded-xl hover:bg-gray-50 text-gray-700 transition-all duration-200 group"
-          >
-            <div className={`w-9 h-9 flex items-center justify-center rounded-xl ${item.color} group-hover:scale-110 transition-transform duration-200 flex-shrink-0`}>
-              <Image src={item.src} width={18} height={18} alt="" className="object-contain" />
-            </div>
-            <div className="flex flex-col flex-1 min-w-0">
-              <span className="font-semibold text-sm leading-tight">{item.label}</span>
-              <span className="text-[11px] text-gray-400 truncate">{item.desc}</span>
-            </div>
+          <Link key={item.label} href={item.href} className={linkRow}>
+            <Icon name={item.icon} size={20} className="flex-shrink-0 text-gray-600" />
+            <span className="flex flex-col flex-1 min-w-0">
+              <span className="font-medium text-[15px] leading-tight">{item.label}</span>
+              <span className="text-xs text-gray-500 truncate">{item.desc}</span>
+            </span>
           </Link>
         ))}
       </div>
 
       {/* Shortcuts */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-3">
-        <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-2 mb-2">Shortcuts</p>
-        <div className="grid grid-cols-2 gap-1.5">
+      <div className="bg-white rounded-2xl border border-gray-200 p-3">
+        <p className={sectionLabel}>Shortcuts</p>
+        <div className="grid grid-cols-2 gap-1">
           {shortcutLinks.map((item) => (
             <Link
               key={item.label}
               href={item.href}
-              className="w-full flex items-center gap-2 p-2 rounded-xl hover:bg-blue-50 hover:text-blue-600 text-gray-600 transition-all duration-200 group"
+              className="w-full flex items-center gap-2 px-2 py-2.5 rounded-xl text-gray-700 hover:bg-gray-50 hover:text-gray-900 transition-colors"
             >
-              <div className="w-7 h-7 flex items-center justify-center rounded-lg bg-gray-100 group-hover:bg-blue-100 transition-colors duration-200 flex-shrink-0">
-                <Image src={item.src} width={14} height={14} alt="" className="object-contain" />
-              </div>
-              <span className="font-medium text-xs truncate">{item.label}</span>
+              <Icon name={item.icon} size={16} className="flex-shrink-0 text-gray-600" />
+              <span className="font-medium text-sm truncate">{item.label}</span>
             </Link>
           ))}
         </div>

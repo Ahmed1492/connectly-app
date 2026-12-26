@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useEffect } from "react";
 import PostInteractions from "@/components/feed/PostInteractions";
 import CommentList from "@/components/feed/CommentList";
+import Icon from "@/components/Icon";
 
-export default function PostModal({ post, userId, comments, onClose }) {
+export default function PostModal({ post, userId, comments, commentCount, onCountChange, onClose }) {
   // Close on Escape key
   useEffect(() => {
     const handler = (e) => {
@@ -34,10 +35,13 @@ export default function PostModal({ post, userId, comments, onClose }) {
             <Image src={post.img} alt="" fill className="object-contain" />
           </div>
         ) : (
-          <div className="hidden md:flex w-1/2 bg-gradient-to-br from-blue-50 to-indigo-100 items-center justify-center flex-shrink-0">
-            <div className="text-center p-8">
-              <div className="text-6xl mb-4">💬</div>
-              <p className="text-gray-400 text-sm font-medium">No image</p>
+          // Text-only post: show the text itself here instead of an empty "No image" panel.
+          <div className="hidden md:flex w-1/2 bg-gradient-to-br from-blue-50 to-indigo-100 items-center justify-center flex-shrink-0 overflow-y-auto">
+            <div className="p-10 max-w-md">
+              <Icon name="message" size={28} className="text-blue-300 mb-4" />
+              <p className="text-gray-800 text-xl font-semibold leading-relaxed break-words whitespace-pre-line">
+                {post.description}
+              </p>
             </div>
           </div>
         )}
@@ -59,7 +63,9 @@ export default function PostModal({ post, userId, comments, onClose }) {
                   height={36}
                   className="w-9 h-9 rounded-full object-cover ring-2 ring-transparent group-hover:ring-blue-400 transition-all"
                 />
-                <span className="absolute bottom-0 right-0 w-2.5 h-2.5 bg-green-400 rounded-full border-2 border-white" />
+                {post.user.showOnlineStatus && (
+                  <span className="absolute bottom-0 end-0 w-2.5 h-2.5 bg-green-400 rounded-full border-2 border-white" />
+                )}
               </div>
               <div>
                 <p className="text-sm font-semibold text-gray-800 group-hover:text-blue-600 transition-colors">
@@ -78,15 +84,16 @@ export default function PostModal({ post, userId, comments, onClose }) {
             </Link>
             <button
               onClick={onClose}
-              className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-all text-xl font-light"
+              aria-label="Close"
+              className="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-100 text-gray-400 hover:text-gray-700 transition-all"
             >
-              ×
+              <Icon name="close" size={18} />
             </button>
           </div>
 
           {/* Description */}
           {post.description && (
-            <div className="px-4 py-3 border-b border-gray-100 flex-shrink-0">
+            <div className={`px-4 py-3 border-b border-gray-100 flex-shrink-0 ${post.img ? "" : "md:hidden"}`}>
               <p className="text-sm text-gray-700 leading-relaxed">
                 {post.description}
               </p>
@@ -95,15 +102,16 @@ export default function PostModal({ post, userId, comments, onClose }) {
 
           {/* Comments — scrollable */}
           <div className="flex-1 overflow-y-auto px-4 py-3 scrollbar-hidden">
-            <CommentList comments={comments} postId={post.id} />
+            <CommentList comments={comments} postId={post.id} onCountChange={onCountChange} />
           </div>
 
           {/* Interactions */}
           <div className="px-4 border-t border-gray-100 flex-shrink-0">
             <PostInteractions
               postId={post.id}
+              userId={userId}
               likes={post.likes.map((l) => l.userId)}
-              commentNumber={post._count.comments}
+              commentNumber={commentCount ?? post._count.comments}
             />
           </div>
         </div>

@@ -17,10 +17,10 @@ export const syncUser = async () => {
     userId;
   await prisma.user.upsert({
     where: { id: userId },
+    // Runs on every page load: only keep the avatar in step with Clerk. Name and
+    // surname are edited in the app (Edit Profile), so don't overwrite them here.
     update: {
       avatar: clerkUser.imageUrl || "/noAvatar.png",
-      name: clerkUser.firstName || null,
-      surname: clerkUser.lastName || null,
     },
     create: {
       id: userId,
@@ -65,6 +65,17 @@ export const switchFollow = async (userId: string) => {
           },
         });
       } else {
+        if (userId === currentUser || (await isBlockedBetween(currentUser, userId))) {
+          throw new Error("Cannot follow this user");
+        }
+        // Settings › Allow friend requests
+        const target = await prisma.user.findUnique({
+          where: { id: userId },
+          select: { allowFriendRequests: true },
+        });
+        if (!target?.allowFriendRequests) {
+          throw new Error("This user isn't accepting friend requests");
+        }
         await prisma.followerRequest.create({
           data: {
             senderId: currentUser,
@@ -100,17 +111,51 @@ export const switchBlock = async (userId: string) => {
         },
       });
     } else {
-      await prisma.block.create({
-        data: {
-          blockerId: currentUserId,
-          blockedId: userId,
-        },
-      });
+      // Blocking also ends any follow or pending follow request, both ways.
+      await prisma.$transaction([
+        prisma.block.create({
+          data: {
+            blockerId: currentUserId,
+            blockedId: userId,
+          },
+        }),
+        prisma.follower.deleteMany({
+          where: {
+            OR: [
+              { followerId: currentUserId, followingId: userId },
+              { followerId: userId, followingId: currentUserId },
+            ],
+          },
+        }),
+        prisma.followerRequest.deleteMany({
+          where: {
+            OR: [
+              { senderId: currentUserId, receiverId: userId },
+              { senderId: userId, receiverId: currentUserId },
+            ],
+          },
+        }),
+      ]);
     }
   } catch (error) {
     console.log(error);
     throw new Error("Some Thing Went Wrong");
   }
+  revalidatePath("/");
+};
+
+// True when either user has blocked the other.
+const isBlockedBetween = async (a: string, b: string) => {
+  const block = await prisma.block.findFirst({
+    where: {
+      OR: [
+        { blockerId: a, blockedId: b },
+        { blockerId: b, blockedId: a },
+      ],
+    },
+    select: { id: true },
+  });
+  return !!block;
 };
 
 export const acceptFollowRequest = async (userId: string) => {
@@ -171,28 +216,36 @@ export const rejectFollowRequest = async (userId: string) => {
 };
 
 export const updateProfile = async (
-  prevState: { sucess: boolean; error: boolean },
+  prevState: { success: boolean; error: boolean },
   payload: { formData: FormData; cover: string }
 ) => {
   const { formData, cover } = payload;
-  const fields = Object.fromEntries(formData);
+  // The form is pre-filled with the current values, so an empty field means
+  // "clear it": store null instead of skipping the field.
+  const PROFILE_FIELDS = ["name", "surname", "description", "city", "school", "work", "website"];
   const filteredFields = Object.fromEntries(
-    Object.entries(fields).filter(([_, value]) => value !== "")
+    PROFILE_FIELDS.filter((key) => formData.has(key)).map((key) => {
+      const value = String(formData.get(key) ?? "").trim();
+      return [key, value === "" ? null : value];
+    })
   );
-  console.log(fields);
 
   const Profile = z.object({
     cover: z.string().optional(),
-    name: z.string().max(60).optional(),
-    surname: z.string().max(60).optional(),
-    description: z.string().max(255).optional(),
-    city: z.string().max(60).optional(),
-    school: z.string().max(60).optional(),
-    work: z.string().max(60).optional(),
-    website: z.string().max(60).optional(),
+    name: z.string().max(60).nullable().optional(),
+    surname: z.string().max(60).nullable().optional(),
+    description: z.string().max(255).nullable().optional(),
+    city: z.string().max(60).nullable().optional(),
+    school: z.string().max(60).nullable().optional(),
+    work: z.string().max(60).nullable().optional(),
+    website: z.string().max(60).nullable().optional(),
   });
 
-  const validatedFileds = Profile.safeParse({ cover, ...filteredFields });
+  // No new cover uploaded means "keep the current one", so leave it out.
+  const validatedFileds = Profile.safeParse({
+    ...(cover ? { cover } : {}),
+    ...filteredFields,
+  });
   if (!validatedFileds.success) {
     console.log(validatedFileds.error.flatten().fieldErrors);
     return { success: false, error: true };
@@ -364,36 +417,55 @@ export const deleteComment = async (commentId: number, postId: number) => {
 
 export const searchUsers = async (query: string) => {
   // Validate query with zod
-  const QuerySchema = z.string().min(1).max(50); // Query must be between 1 and 50 characters
+  const QuerySchema = z.string().trim().min(1).max(50);
   const validatedQuery = QuerySchema.safeParse(query);
 
   if (!validatedQuery.success) {
-    throw new Error("Invalid query string"); // Throw error if validation fails
+    throw new Error("Invalid query string");
   }
 
+  const q = validatedQuery.data;
+  const { userId } = await auth();
+  const blocked = userId
+    ? await prisma.block.findMany({
+        where: { OR: [{ blockerId: userId }, { blockedId: userId }] },
+        select: { blockerId: true, blockedId: true },
+      })
+    : [];
+  const hiddenIds = blocked.map((b) => (b.blockerId === userId ? b.blockedId : b.blockerId));
+
+  // Match any word of the query against username, first or last name,
+  // ignoring case ("ahmed m" finds "Ahmed Mahmed").
+  const words = q.split(/\s+/).slice(0, 3);
+  const wordMatch = (w: string) => ({
+    OR: [
+      { username: { contains: w, mode: "insensitive" as const } },
+      { name: { contains: w, mode: "insensitive" as const } },
+      { surname: { contains: w, mode: "insensitive" as const } },
+    ],
+  });
+
   try {
-    // Query the Prisma database for usernames before "_"
     const users = await prisma.user.findMany({
       where: {
-        username: {
-          contains: validatedQuery.data, // Match the query as a substring
-        },
+        // Hidden users (Settings › Show in search results) never appear.
+        showInSearch: true,
+        id: { notIn: hiddenIds },
+        AND: words.map(wordMatch),
       },
-      select: {
-        id: true,
-        username: true,
-        avatar: true,
-        name: true,
-      },
+      select: { id: true, username: true, avatar: true, name: true, surname: true },
+      take: 20,
     });
 
-    // Filter results: Only match portion of username before "_"
-    const filteredUsers = users.filter((user) => {
-      const usernameBeforeUnderscore = user.username.split("_")[0]; // Extract part before "_"
-      return usernameBeforeUnderscore.includes(validatedQuery.data); // Check match
-    });
-
-    return filteredUsers; // Return filtered users
+    // Best matches first: names or usernames that start with the query.
+    const lower = q.toLowerCase();
+    const score = (u: (typeof users)[number]) => {
+      const full = `${u.name ?? ""} ${u.surname ?? ""}`.trim().toLowerCase();
+      if (u.username.toLowerCase().startsWith(lower) || full.startsWith(lower)) return 0;
+      if ((u.name ?? "").toLowerCase().startsWith(lower) || (u.surname ?? "").toLowerCase().startsWith(lower)) return 1;
+      return 2;
+    };
+    return users.sort((a, b) => score(a) - score(b)).slice(0, 8);
   } catch (error) {
     console.error("Error fetching users:", error);
     throw new Error("Something went wrong while fetching users!");
@@ -423,6 +495,8 @@ export const getNotifications = async () => {
 export const getOrCreateConversation = async (otherUserId: string) => {
   const { userId } = await auth();
   if (!userId) throw new Error("Not authenticated");
+  if (otherUserId === userId) throw new Error("Cannot message yourself");
+  if (await isBlockedBetween(userId, otherUserId)) throw new Error("Cannot message this user");
 
   // Find existing conversation between the two users
   const existing = await prisma.conversation.findFirst({
@@ -461,6 +535,17 @@ export const sendMessage = async (conversationId: number, text: string) => {
   const validated = TextSchema.safeParse(text);
   if (!validated.success) throw new Error("Invalid message");
 
+  // Only a participant may post, and not while either side has blocked the other.
+  const participants = await prisma.conversationParticipant.findMany({
+    where: { conversationId },
+    select: { userId: true },
+  });
+  if (!participants.some((p) => p.userId === userId)) throw new Error("Not a participant");
+  const other = participants.find((p) => p.userId !== userId);
+  if (other && (await isBlockedBetween(userId, other.userId))) {
+    throw new Error("Cannot message this user");
+  }
+
   const [message] = await prisma.$transaction([
     prisma.message.create({
       data: { text: validated.data, senderId: userId, conversationId },
@@ -495,7 +580,7 @@ export const getConversations = async () => {
     where: { participants: { some: { userId } } },
     include: {
       participants: {
-        include: { user: { select: { id: true, username: true, avatar: true, name: true, surname: true } } },
+        include: { user: { select: { id: true, username: true, avatar: true, name: true, surname: true, readReceipts: true } } },
       },
       messages: {
         orderBy: { createdAt: "desc" },

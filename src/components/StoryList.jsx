@@ -120,7 +120,7 @@ export default function StoryList({ stories, userId }) {
           onClick={() => setOpenedGroup({ stories: group.stories, startIndex: 0 })}
         >
           <div className="relative w-16 h-16 rounded-full">
-            <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-pink-500 via-red-500 to-yellow-400 p-0.5 group-hover:from-pink-600 group-hover:to-yellow-500 transition-all duration-200">
+            <div className="absolute inset-0 rounded-full bg-blue-600 p-0.5 group-hover:bg-blue-700 transition-colors duration-200">
               <div className="w-full h-full rounded-full bg-white p-0.5">
                 <div className="w-full h-full rounded-full overflow-hidden relative">
                   <Image

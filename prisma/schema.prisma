@@ -22,11 +22,27 @@ model User{
   work String ?
   website String ?
   createdAt DateTime @default(now())
+  // ── Settings (edited on /settings) ──
+  showOnlineStatus    Boolean @default(true)
+  allowFriendRequests Boolean @default(true)
+  showInSearch        Boolean @default(true)
+  readReceipts        Boolean @default(true)
+  profileVisibility   String  @default("public")    // "public" | "followers"
+  storyVisibility     String  @default("followers") // "followers" | "private"
+  // Saved preferences only: no email, SMS or push service sends anything yet.
+  emailNotifications  Boolean @default(true)
+  emailDigest         Boolean @default(false)
+  smsAlerts           Boolean @default(false)
+  pushNotifications   Boolean @default(true)
+  language            String  @default("en")
+  reports Report []
   posts Post []
   likes Like []
   comments Comment []
-  followers Follower [] @relation("UserFollowers")
-  followings Follower [] @relation("UserFollowings")
+  // followers: rows where this user is the one being followed (Follower.following).
+  // followings: rows where this user is the follower (Follower.follower).
+  followers Follower [] @relation("UserFollowings")
+  followings Follower [] @relation("UserFollowers")
   followRequestsSent FollowerRequest [] @relation("followRequestsSent")
   followRequestsReceived FollowerRequest [] @relation("followRequestsReceived")
   blocks Block [] @relation("blocksSent")
@@ -160,4 +176,12 @@ model Message {
   senderId       String
   conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   conversationId Int
+}
+model Report {
+  id        Int      @id @default(autoincrement())
+  message   String
+  page      String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId    String
 }

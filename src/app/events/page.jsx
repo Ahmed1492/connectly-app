@@ -1,6 +1,7 @@
 import LeftMenue from "@/components/leftMenue/LeftMenue";
 import RightMenue from "@/components/rightMenue/RightMenue";
 import Image from "next/image";
+import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -19,7 +20,7 @@ export default function EventsPage() {
       </div>
       <div className="w-full lg:w-[70%] xl:w-[50%] flex flex-col gap-5 pb-10">
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-          <h1 className="font-bold text-gray-900 text-xl">📅 Events</h1>
+          <h1 className="font-bold text-gray-900 text-xl flex items-center gap-2"><Icon name="events" size={22} className="text-blue-600" />Events</h1>
           <p className="text-sm text-gray-400 mt-1">Discover events near you</p>
         </div>
         <div className="flex flex-col gap-4">
@@ -32,9 +33,9 @@ export default function EventsPage() {
                 <div className="p-4 flex-1">
                   <span className="text-xs font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">{event.category}</span>
                   <h3 className="font-bold text-gray-900 mt-1.5 text-sm">{event.title}</h3>
-                  <p className="text-xs text-gray-500 mt-1">📅 {event.date} · {event.time}</p>
-                  <p className="text-xs text-gray-500">📍 {event.location}</p>
-                  <p className="text-xs text-gray-400 mt-1">👥 {event.attendees} attending</p>
+                  <p className="text-xs text-gray-500 mt-1 flex items-center gap-1"><Icon name="events" size={12} />{event.date} · {event.time}</p>
+                  <p className="text-xs text-gray-500 flex items-center gap-1"><Icon name="mapPin" size={12} />{event.location}</p>
+                  <p className="text-xs text-gray-400 mt-1 flex items-center gap-1"><Icon name="friends" size={12} />{event.attendees} attending</p>
                   <div className="flex gap-2 mt-3">
                     <button className={`px-4 py-1.5 rounded-xl text-xs font-semibold transition-all ${event.going ? "bg-green-100 text-green-600" : "bg-blue-600 text-white hover:bg-blue-700"}`}>
                       {event.going ? "✓ Going" : "Attend"}

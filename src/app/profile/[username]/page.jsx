@@ -7,6 +7,11 @@ import prisma from "@/lib/client";
 import { notFound } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import ProfileStats from "@/components/ProfileStats";
+import UserInfoCard from "@/components/rightMenue/UserInfoCard";
+import Loading from "@/components/Loading";
+import { Suspense } from "react";
+import Icon from "@/components/Icon";
+import NoCoverBackground from "@/components/NoCoverBackground";
 
 export const dynamic = "force-dynamic";
 
@@ -32,8 +37,20 @@ export default async function ProfilePage({ params }) {
     if (res) return notFound();
   }
 
+  // Settings › Profile visibility: "followers" hides posts and follower lists
+  // from anyone who is not the owner or a follower.
+  const isOwner = currentUserId === user.id;
+  const isFollower =
+    !!currentUserId &&
+    !isOwner &&
+    !!(await prisma.follower.findFirst({
+      where: { followerId: currentUserId, followingId: user.id },
+      select: { id: true },
+    }));
+  const canSeeContent = isOwner || user.profileVisibility !== "followers" || isFollower;
+
   // Fetch full data for modal
-  const [posts, followers, followings] = await Promise.all([
+  const [posts, followers, followings] = !canSeeContent ? [[], [], []] : await Promise.all([
     prisma.post.findMany({
       where: { userId: user.id },
       select: { id: true, img: true, description: true },
@@ -64,11 +81,13 @@ export default async function ProfilePage({ params }) {
             {/* Cover */}
             <div className="w-full h-48 relative">
               {user.cover && user.cover !== "/noCover.jpg" ? (
-                <Image src={user.cover} alt="" fill className="object-cover" />
+                <>
+                  <Image src={user.cover} alt="" fill className="object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
+                </>
               ) : (
-                <div className="w-full h-full bg-gradient-to-br from-blue-400 via-indigo-500 to-purple-600" />
+                <NoCoverBackground />
               )}
-              <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
             </div>
 
             {/* Avatar + Info */}
@@ -82,7 +101,9 @@ export default async function ProfilePage({ params }) {
                     height={80}
                     className="w-20 h-20 rounded-full object-cover ring-4 ring-white shadow-lg"
                   />
-                  <span className="absolute bottom-1 right-1 w-4 h-4 bg-green-400 rounded-full border-2 border-white" />
+                  {user.showOnlineStatus && (
+                    <span className="absolute bottom-1 end-1 w-4 h-4 bg-green-400 rounded-full border-2 border-white" />
+                  )}
                 </div>
               </div>
 
@@ -104,13 +125,31 @@ export default async function ProfilePage({ params }) {
             </div>
           </div>
 
-          <Feed username={user?.username} />
+          {/* On narrow screens the right panel is hidden, so show its About card here
+              (Follow / Message / Block, or Edit Profile on your own page). */}
+          <div className="lg:hidden">
+            <Suspense fallback={<Loading />}>
+              <UserInfoCard user={user} />
+            </Suspense>
+          </div>
+
+          {canSeeContent ? (
+            <Feed username={user?.username} />
+          ) : (
+            <div className="bg-white rounded-2xl border border-gray-200 p-10 text-center">
+              <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 text-gray-600 flex items-center justify-center">
+                <Icon name="lock" size={22} />
+              </div>
+              <p className="font-semibold text-gray-900">This profile is private</p>
+              <p className="text-sm text-gray-500 mt-1">Follow @{user.username} to see their posts.</p>
+            </div>
+          )}
         </div>
       </div>
 
       <div className="hidden lg:block w-[34%]">
         <div className="sticky top-20">
-          <RightMenue user={user} />
+          <RightMenue user={user} hideMedia={!canSeeContent} />
         </div>
       </div>
     </div>

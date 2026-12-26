@@ -3,6 +3,8 @@ import RightMenue from "@/components/rightMenue/RightMenue";
 import Image from "next/image";
 import Link from "next/link";
 import prisma from "@/lib/client";
+import { auth } from "@clerk/nextjs/server";
+import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -22,12 +24,14 @@ export default async function SearchPage({ searchParams }) {
   // Real DB search when query exists
   let users = [];
   if (q) {
+    const { userId: me } = await auth();
     users = await prisma.user.findMany({
       where: {
+        AND: [{ OR: [{ showInSearch: true }, ...(me ? [{ id: me }] : [])] }],
         OR: [
-          { username: { contains: q } },
-          { name: { contains: q } },
-          { surname: { contains: q } },
+          { username: { contains: q, mode: "insensitive" } },
+          { name: { contains: q, mode: "insensitive" } },
+          { surname: { contains: q, mode: "insensitive" } },
         ],
       },
       take: 20,
@@ -45,7 +49,7 @@ export default async function SearchPage({ searchParams }) {
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
           <form method="GET" action="/search">
             <div className="flex items-center gap-3 bg-gray-50 border border-gray-200 focus-within:border-blue-400 focus-within:bg-white rounded-xl px-4 py-3 transition-all duration-200">
-              <span className="text-gray-400 text-lg flex-shrink-0">🔍</span>
+              <Icon name="search" size={18} className="text-gray-500 flex-shrink-0" />
               <input
                 name="q"
                 defaultValue={q}
@@ -54,7 +58,7 @@ export default async function SearchPage({ searchParams }) {
                 autoFocus
               />
               {q && (
-                <Link href="/search" className="text-gray-400 hover:text-gray-600 text-lg font-light">×</Link>
+                <Link href="/search" aria-label="Clear search" className="text-gray-500 hover:text-gray-800 p-1 rounded-lg"><Icon name="close" size={16} /></Link>
               )}
             </div>
           </form>
@@ -75,7 +79,7 @@ export default async function SearchPage({ searchParams }) {
             </h3>
             {users.length === 0 ? (
               <div className="text-center py-10">
-                <p className="text-4xl mb-3">😕</p>
+                <div className="w-12 h-12 mx-auto mb-3 rounded-full bg-gray-100 text-gray-500 flex items-center justify-center"><Icon name="userSearch" size={22} /></div>
                 <p className="text-gray-500 font-medium">No users found</p>
                 <p className="text-gray-400 text-sm mt-1">Try searching with a different name</p>
               </div>
@@ -101,7 +105,7 @@ export default async function SearchPage({ searchParams }) {
                       <p className="text-xs text-gray-400">@{user.username}</p>
                     </div>
                     <span className="text-xs font-semibold text-blue-600 bg-blue-50 group-hover:bg-blue-100 px-3 py-1.5 rounded-xl transition-colors flex-shrink-0">
-                      View Profile →
+                      View profile
                     </span>
                   </Link>
                 ))}
@@ -132,7 +136,7 @@ export default async function SearchPage({ searchParams }) {
                   <div key={post.id} className="relative aspect-square rounded-xl overflow-hidden group cursor-pointer">
                     <Image src={post.img} alt="" fill className="object-cover group-hover:scale-110 transition-transform duration-300" />
                     <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-all duration-200 flex items-center justify-center">
-                      <span className="text-white font-bold text-sm opacity-0 group-hover:opacity-100 transition-opacity">❤️ {post.likes}</span>
+                      <span className="flex items-center gap-1.5 text-white font-semibold text-sm opacity-0 group-hover:opacity-100 transition-opacity"><Icon name="heart" size={16} fill="currentColor" />{post.likes}</span>
                     </div>
                   </div>
                 ))}

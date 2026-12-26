@@ -1,4 +1,3 @@
-import LeftMenue from "@/components/leftMenue/LeftMenue";
 import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/client";
 import MessagesClient from "@/components/messages/MessagesClient";
@@ -18,7 +17,7 @@ export default async function MessagesPage({ searchParams }) {
     include: {
       participants: {
         include: {
-          user: { select: { id: true, username: true, avatar: true, name: true, surname: true } },
+          user: { select: { id: true, username: true, avatar: true, name: true, surname: true, readReceipts: true } },
         },
       },
       messages: {
@@ -40,7 +39,7 @@ export default async function MessagesPage({ searchParams }) {
       include: {
         participants: {
           include: {
-            user: { select: { id: true, username: true, avatar: true, name: true, surname: true } },
+            user: { select: { id: true, username: true, avatar: true, name: true, surname: true, readReceipts: true } },
           },
         },
         messages: {
@@ -61,6 +60,9 @@ export default async function MessagesPage({ searchParams }) {
     }
   }
 
+  // Settings › Read receipts: shown only when both people have them on.
+  const me = await prisma.user.findUnique({ where: { id: userId }, select: { readReceipts: true } });
+
   // Get followings to start new conversations
   const followings = await prisma.follower.findMany({
     where: { followerId: userId },
@@ -71,18 +73,12 @@ export default async function MessagesPage({ searchParams }) {
   });
 
   return (
-    <div className="flex gap-6 pt-6">
-      <div className="hidden xl:block w-[30%]">
-        <div className="sticky top-20"><LeftMenue type="home" /></div>
-      </div>
-      <div className="w-full lg:w-[70%] xl:w-[50%]">
-        <MessagesClient
-          conversations={conversations}
-          activeConversation={activeConversation}
-          currentUserId={userId}
-          followings={followings.map((f) => f.following)}
-        />
-      </div>
-    </div>
+    <MessagesClient
+      conversations={conversations}
+      activeConversation={activeConversation}
+      currentUserId={userId}
+      myReadReceipts={me?.readReceipts !== false}
+      followings={followings.map((f) => f.following)}
+    />
   );
 }

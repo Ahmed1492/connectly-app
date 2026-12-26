@@ -6,6 +6,7 @@ import AddPostButton from "@/components/feed/AddPostButton";
 import { addPost } from "@/lib/actions";
 import Loading from "@/components/Loading";
 import PostSkeleton from "@/components/feed/PostSkeleton";
+import Icon from "@/components/Icon";
 
 const EMOJIS = ["😀","😂","❤️","👍","🔥","😍","🎉","😢","😮","🙏","✨","💯"];
 const MAX_SIZE_MB = 5;
@@ -113,7 +114,14 @@ export default function AddPost({ onPostAdded }) {
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5 animate-fade-in">
+    <div
+      onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
+      onDragLeave={() => setIsDragging(false)}
+      onDrop={handleDrop}
+      className={`bg-white rounded-2xl border p-4 animate-fade-in transition-colors ${
+        isDragging ? "border-blue-400 bg-blue-50" : "border-gray-200"
+      }`}
+    >
       <div className="flex gap-3 items-start">
         <Image
           src={user?.imageUrl || "/noAvatar.png"}
@@ -122,13 +130,13 @@ export default function AddPost({ onPostAdded }) {
           width={40}
           height={40}
         />
-        <div className="flex-1">
+        <div className="flex-1 min-w-0">
           <form action={handleSubmit} className="flex flex-col gap-3">
             {/* Textarea */}
             <div className="relative">
               <textarea
-                className="w-full p-3 pr-10 rounded-xl outline-none bg-gray-50 border border-gray-200 focus:border-blue-400 focus:bg-white transition-all duration-200 resize-none text-sm text-gray-700 placeholder-gray-400 min-h-[80px]"
-                placeholder="What's on your mind?"
+                className="w-full p-3 pr-10 rounded-xl outline-none bg-gray-50 border border-gray-200 focus:border-blue-400 focus:bg-white transition-all duration-200 resize-none text-sm text-gray-700 placeholder-gray-400 min-h-[52px]"
+                placeholder={isDragging ? "Drop your image to attach it" : "What's on your mind?"}
                 name="desc"
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
@@ -137,9 +145,10 @@ export default function AddPost({ onPostAdded }) {
                 <button
                   type="button"
                   onClick={() => setShowEmojis(!showEmojis)}
-                  className="text-lg hover:scale-110 transition-transform duration-200"
+                  className="text-gray-400 hover:text-amber-500 hover:scale-110 transition-all duration-200"
+                  aria-label="Add emoji"
                 >
-                  😊
+                  <Icon name="smile" size={20} />
                 </button>
                 {showEmojis && (
                   <div className="absolute bottom-8 right-0 bg-white border border-gray-100 rounded-2xl shadow-xl p-3 flex flex-wrap gap-1.5 w-52 z-50 animate-scale-in">
@@ -202,33 +211,7 @@ export default function AddPost({ onPostAdded }) {
                   ×
                 </button>
               </div>
-            ) : (
-              <div
-                onClick={() => fileRef.current?.click()}
-                onDragOver={(e) => { e.preventDefault(); setIsDragging(true); }}
-                onDragLeave={() => setIsDragging(false)}
-                onDrop={handleDrop}
-                className={`rounded-2xl border-2 border-dashed cursor-pointer transition-all duration-200 flex flex-col items-center justify-center gap-2 py-6 ${
-                  isDragging
-                    ? "border-blue-500 bg-blue-50 scale-[1.01]"
-                    : "border-gray-200 hover:border-blue-300 hover:bg-gray-50"
-                }`}
-              >
-                <div className={`w-10 h-10 rounded-full flex items-center justify-center transition-colors duration-200 ${
-                  isDragging ? "bg-blue-100" : "bg-gray-100"
-                }`}>
-                  <span className="text-xl">🖼️</span>
-                </div>
-                <div className="text-center">
-                  <p className="text-sm font-medium text-gray-500">
-                    {isDragging ? "Drop your image here!" : "Add a photo"}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-0.5">
-                    Click or drag & drop · PNG, JPG · Max {MAX_SIZE_MB} MB
-                  </p>
-                </div>
-              </div>
-            )}
+            ) : null}
 
             <input
               ref={fileRef}
@@ -239,20 +222,31 @@ export default function AddPost({ onPostAdded }) {
             />
 
             {/* Bottom bar */}
-            <div className="flex items-center justify-between pt-1 border-t border-gray-100">
-              <div className="flex items-center gap-1">
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-gray-100">
+              <div className="flex items-center gap-1 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  title={`PNG, JPG, GIF or WebP · max ${MAX_SIZE_MB} MB`}
+                  aria-label="Photo"
+                  className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-medium text-gray-500 hover:bg-blue-50 hover:text-blue-600 transition-all duration-200"
+                >
+                  <Icon name="image" size={18} className="text-emerald-500" />
+                  <span className="hidden sm:inline">Photo</span>
+                </button>
                 {[
-                  { src: "/addVideo.png", label: "Video" },
-                  { src: "/poll.png", label: "Poll" },
-                  { src: "/addevent.png", label: "Event" },
+                  { icon: "videos", color: "text-rose-500", label: "Video" },
+                  { icon: "poll", color: "text-amber-500", label: "Poll" },
+                  { icon: "events", color: "text-violet-500", label: "Event" },
                 ].map((item) => (
                   <button
                     key={item.label}
                     type="button"
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-medium text-gray-500 hover:bg-blue-50 hover:text-blue-600 transition-all duration-200 hover:scale-105"
+                    aria-label={item.label}
+                    className="flex items-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl text-xs font-medium text-gray-500 hover:bg-blue-50 hover:text-blue-600 transition-all duration-200 hover:scale-105"
                   >
-                    <Image src={item.src} alt="" width={16} height={16} />
-                    {item.label}
+                    <Icon name={item.icon} size={18} className={item.color} />
+                    <span className="hidden sm:inline">{item.label}</span>
                   </button>
                 ))}
               </div>

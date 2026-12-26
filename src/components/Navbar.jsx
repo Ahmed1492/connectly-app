@@ -2,7 +2,6 @@ import Link from "next/link";
 import React from "react";
 import MobileMenue from "@/components/MobileMenue";
 import SearchUsers from "@/components/SearchUsers";
-import Image from "next/image";
 import {
   ClerkLoaded,
   ClerkLoading,
@@ -13,11 +12,13 @@ import {
 import { auth } from "@clerk/nextjs/server";
 import prisma from "@/lib/client";
 import NotificationPopup from "@/components/NotificationPopup";
+import Icon from "@/components/Icon";
+import Logo from "@/components/Logo";
 
 const navLinks = [
-  { href: "/", src: "/home.png", label: "Home" },
-  { href: "/friends", src: "/friends.png", label: "Friends" },
-  { href: "/messages", src: "/messages.png", label: "Messages" },
+  { href: "/", icon: "home", label: "Home" },
+  { href: "/friends", icon: "friends", label: "Friends" },
+  { href: "/messages", icon: "message", label: "Messages" },
 ];
 
 const GearIcon = () => (
@@ -28,7 +29,21 @@ const GearIcon = () => (
 );
 
 export default async function Navbar() {
-  const { userId } = await auth();
+  // auth() throws on requests Clerk's middleware skips (e.g. a missing static file
+  // rendering the 404 page). <SignedIn>/<SignedOut> call auth() too, so render a
+  // plain bar without them instead of failing the whole page with a 500.
+  let userId = null;
+  try {
+    ({ userId } = await auth());
+  } catch {
+    return (
+      <nav className="h-16 flex items-center justify-between gap-4">
+        <Link href="/" className="flex items-center flex-shrink-0" aria-label="Connectly home">
+          <Logo size={32} />
+        </Link>
+      </nav>
+    );
+  }
 
   let notifications = [];
   if (userId) {
@@ -45,13 +60,8 @@ export default async function Navbar() {
   return (
     <nav className="h-16 flex items-center justify-between gap-4">
       {/* Logo */}
-      <Link href="/" className="flex items-center gap-2.5 group flex-shrink-0">
-        <div className="w-9 h-9 bg-gradient-to-br from-blue-600 to-indigo-500 rounded-xl flex items-center justify-center shadow-lg shadow-blue-200/60 group-hover:shadow-blue-300/80 group-hover:scale-110 transition-all duration-300">
-          <span className="text-white font-black text-base select-none">C</span>
-        </div>
-        <span className="hidden lg:block font-extrabold text-xl gradient-text tracking-tight">
-          Connectly
-        </span>
+      <Link href="/" className="flex items-center group flex-shrink-0" aria-label="Connectly home">
+          <Logo size={32} />
       </Link>
 
       {/* Nav links - only when signed in */}
@@ -63,12 +73,10 @@ export default async function Navbar() {
               href={link.href}
               className="relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-gray-500 hover:text-blue-600 hover:bg-blue-50/80 transition-all duration-200 group font-semibold text-sm"
             >
-              <Image
-                src={link.src}
-                alt=""
-                width={17}
-                height={17}
-                className="opacity-50 group-hover:opacity-100 group-hover:scale-110 transition-all duration-200"
+              <Icon
+                name={link.icon}
+                size={18}
+                className="group-hover:scale-110 transition-transform duration-200"
               />
               {link.label}
               <span className="absolute bottom-1 left-1/2 -translate-x-1/2 w-1 h-1 bg-blue-600 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-200" />
@@ -88,6 +96,17 @@ export default async function Navbar() {
         <ClerkLoaded>
           <SignedIn>
             <div className="flex items-center gap-0.5 ml-1">
+              {/* Search: the inline search box only shows from xl up */}
+              <Link
+                href="/search"
+                aria-label="Search"
+                className="xl:hidden relative w-9 h-9 flex items-center justify-center rounded-xl text-gray-400 hover:text-blue-600 hover:bg-blue-50/80 transition-all duration-200"
+              >
+                <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
+                </svg>
+              </Link>
+
               {/* Notification popup */}
               <NotificationPopup notifications={notifications} />
 
