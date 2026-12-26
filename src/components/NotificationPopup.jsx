@@ -3,14 +3,15 @@
 import { useEffect, useRef, useState, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import Icon from "@/components/Icon";
 import { markNotificationsRead, fetchNotifications } from "@/lib/actions";
 
 const typeConfig = {
-  like:           { emoji: "❤️", color: "bg-red-100",    text: "liked your post" },
-  comment:        { emoji: "💬", color: "bg-blue-100",   text: "commented on your post" },
-  follow_request: { emoji: "👤", color: "bg-green-100",  text: "sent you a friend request" },
-  follow_accept:  { emoji: "✓",  color: "bg-green-100",  text: "accepted your friend request" },
-  message:        { emoji: "✉️", color: "bg-purple-100", text: "sent you a message" },
+  like:           { icon: "heart",   color: "bg-red-100 text-red-500",    text: "liked your post" },
+  comment:        { icon: "message", color: "bg-blue-100 text-blue-600",   text: "commented on your post" },
+  follow_request: { icon: "userPlus", color: "bg-green-100 text-green-600",  text: "sent you a friend request" },
+  follow_accept:  { icon: "check", color: "bg-green-100 text-green-600",  text: "accepted your friend request" },
+  message:        { icon: "mail", color: "bg-purple-100 text-purple-600", text: "sent you a message" },
 };
 
 function timeAgo(date) {
@@ -176,7 +177,7 @@ export default function NotificationPopup({ notifications: initialNotifications 
                           className="w-10 h-10 rounded-full object-cover"
                         />
                         <div className={`absolute -bottom-1 -right-1 w-5 h-5 ${config.color} rounded-full flex items-center justify-center text-xs border-2 border-white`}>
-                          {config.emoji}
+                          <Icon name={config.icon} size={11} strokeWidth={2.5} />
                         </div>
                       </div>
                       <div className="flex-1 min-w-0">

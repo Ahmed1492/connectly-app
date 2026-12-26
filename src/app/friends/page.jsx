@@ -5,6 +5,7 @@ import prisma from "@/lib/client";
 import Image from "next/image";
 import Link from "next/link";
 import FriendRequestButtons from "@/components/FriendRequestButtons";
+import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -132,8 +133,8 @@ export default async function FriendsPage() {
         {/* Empty state */}
         {mutualFriends.length === 0 && followingOnly.length === 0 && followersOnly.length === 0 && requests.length === 0 && (
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center">
-            <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mx-auto mb-4">
-              <Image src="/friends.png" alt="" width={32} height={32} className="opacity-40" />
+            <div className="w-16 h-16 bg-blue-50 text-blue-400 rounded-full flex items-center justify-center mx-auto mb-4">
+              <Icon name="friends" size={30} />
             </div>
             <p className="text-gray-500 font-semibold mb-1">No connections yet</p>
             <p className="text-gray-400 text-sm">Start following people to build your network.</p>

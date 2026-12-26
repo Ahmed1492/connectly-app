@@ -19,6 +19,8 @@ export default async function StoriesPage() {
     where: {
       expirseAt: { gt: new Date() },
       userId: { in: ids },
+      // Others' stories set to "Only me" (Settings › Story privacy) stay hidden.
+      OR: [{ userId }, { user: { storyVisibility: "followers" } }],
     },
     include: { user: true },
     orderBy: { createdAt: "desc" },

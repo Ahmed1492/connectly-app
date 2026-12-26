@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Icon from "@/components/Icon";
 import { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 
@@ -105,7 +106,7 @@ export default function MediaGrid({ posts }) {
   if (!images.length) {
     return (
       <div className="text-center py-8">
-        <p className="text-3xl mb-2">🖼️</p>
+        <Icon name="image" size={30} className="text-gray-300 mx-auto mb-2" />
         <p className="text-sm text-gray-400 font-medium">No media yet</p>
       </div>
     );

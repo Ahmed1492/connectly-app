@@ -5,60 +5,155 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { sendMessage, getOrCreateConversation } from "@/lib/actions";
+import Icon from "@/components/Icon";
 
-function timeAgo(date) {
-  const seconds = Math.floor((new Date() - new Date(date)) / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  return new Date(date).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+/* ── Helpers ── */
+
+const displayName = (u) =>
+  u?.name && u?.surname ? `${u.name} ${u.surname}` : u?.name || u?.username || "";
+
+function listTime(date) {
+  const d = new Date(date);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  }
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
-function formatTime(date) {
-  return new Date(date).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+const clock = (date) =>
+  new Date(date).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+
+function dayLabel(date) {
+  const d = new Date(date);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return "Today";
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return "Yesterday";
+  return d.toLocaleDateString("en-US", { weekday: "long", month: "short", day: "numeric" });
 }
 
-export default function MessagesClient({ conversations: initialConvs, activeConversation: initialActive, currentUserId, followings }) {
+// Split messages into days, and each day into runs by the same sender
+// (a new run starts after 5 minutes of quiet).
+function groupMessages(messages) {
+  const days = [];
+  for (const m of messages) {
+    const label = dayLabel(m.createdAt);
+    let day = days[days.length - 1];
+    if (!day || day.label !== label) {
+      day = { label, runs: [] };
+      days.push(day);
+    }
+    const run = day.runs[day.runs.length - 1];
+    const last = run?.messages[run.messages.length - 1];
+    if (run && run.senderId === m.senderId && new Date(m.createdAt) - new Date(last.createdAt) < 5 * 60 * 1000) {
+      run.messages.push(m);
+    } else {
+      day.runs.push({ senderId: m.senderId, messages: [m] });
+    }
+  }
+  return days;
+}
+
+const QUICK_REPLIES = ["Sounds good", "See you then", "Thanks!", "On my way"];
+
+function Avatar({ user, size = 44, className = "" }) {
+  return (
+    <Image
+      src={user?.avatar || "/noAvatar.png"}
+      alt=""
+      width={size}
+      height={size}
+      className={`rounded-full object-cover flex-shrink-0 ${className}`}
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
+/* ── Page ── */
+
+export default function MessagesClient({
+  conversations: initialConvs,
+  activeConversation: initialActive,
+  currentUserId,
+  followings,
+  myReadReceipts = true,
+}) {
   const [conversations, setConversations] = useState(initialConvs);
   const [active, setActive] = useState(initialActive);
   const [messages, setMessages] = useState(initialActive?.messages || []);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
+  const [sendError, setSendError] = useState("");
   const [showNewChat, setShowNewChat] = useState(false);
+  const [filter, setFilter] = useState("all"); // "all" | "unread"
   const [search, setSearch] = useState("");
   const [startingChat, setStartingChat] = useState(null);
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages]);
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [messages.length, active?.id]);
 
   useEffect(() => {
     if (active) inputRef.current?.focus();
-  }, [active]);
+  }, [active?.id]);
+
+  // Live updates: re-fetch from the server every 5 s while the tab is visible…
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "visible") router.refresh();
+    }, 5000);
+    return () => clearInterval(id);
+  }, [router]);
+
+  // …and take in the fresh server data, keeping any message still being sent.
+  useEffect(() => {
+    setConversations(initialConvs);
+  }, [initialConvs]);
+  useEffect(() => {
+    if (!initialActive) return;
+    setActive((cur) => (cur && cur.id === initialActive.id ? initialActive : cur));
+    setMessages((prev) => {
+      if (active && active.id !== initialActive.id) return prev;
+      const server = initialActive.messages || [];
+      const serverIds = new Set(server.map((m) => m.id));
+      const pending = prev.filter((m) => m.optimistic || (m.justSent && !serverIds.has(m.id)));
+      return [...server, ...pending];
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialActive]);
 
   const openConversation = (conv) => {
+    if (conv.id === active?.id) return;
     setActive(conv);
-    setMessages(conv.messages || []);
+    // The inbox only holds each chat's last message; wait for the full thread.
+    setMessages([]);
+    setSendError("");
     router.push(`/messages?conv=${conv.id}`, { scroll: false });
+  };
+
+  const closeConversation = () => {
+    setActive(null);
+    router.push("/messages", { scroll: false });
   };
 
   const startNewChat = async (user) => {
     setStartingChat(user.id);
     try {
       const conv = await getOrCreateConversation(user.id);
-      setConversations((prev) => {
-        const exists = prev.find((c) => c.id === conv.id);
-        return exists ? prev : [conv, ...prev];
-      });
+      setConversations((prev) => (prev.find((c) => c.id === conv.id) ? prev : [conv, ...prev]));
       setActive(conv);
       setMessages(conv.messages || []);
       setShowNewChat(false);
+      setSearch("");
       router.push(`/messages?conv=${conv.id}`, { scroll: false });
     } catch (e) {
       console.error(e);
@@ -67,13 +162,13 @@ export default function MessagesClient({ conversations: initialConvs, activeConv
     }
   };
 
-  const handleSend = async () => {
-    if (!text.trim() || !active || sending) return;
-    const msgText = text.trim();
-    setText("");
+  const send = async (raw) => {
+    const msgText = (raw ?? text).trim();
+    if (!msgText || !active || sending) return;
+    if (raw === undefined) setText("");
+    setSendError("");
     setSending(true);
 
-    // Optimistic
     const optimistic = {
       id: Date.now(),
       text: msgText,
@@ -87,276 +182,348 @@ export default function MessagesClient({ conversations: initialConvs, activeConv
 
     try {
       const created = await sendMessage(active.id, msgText);
-      setMessages((prev) => prev.map((m) => m.id === optimistic.id ? created : m));
-      // Update conversation last message
+      setMessages((prev) => prev.map((m) => (m.id === optimistic.id ? { ...created, justSent: true } : m)));
       setConversations((prev) =>
-        prev.map((c) =>
-          c.id === active.id
-            ? { ...c, messages: [created], updatedAt: new Date() }
-            : c
-        ).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
+        prev
+          .map((c) => (c.id === active.id ? { ...c, messages: [created], updatedAt: new Date() } : c))
+          .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))
       );
       startTransition(() => router.refresh());
     } catch (e) {
       console.error(e);
       setMessages((prev) => prev.filter((m) => m.id !== optimistic.id));
-      setText(msgText);
+      if (raw === undefined) setText(msgText);
+      setSendError("Message not sent. You may not be able to message this user.");
     } finally {
       setSending(false);
     }
   };
 
-  const getOtherUser = (conv) =>
-    conv.participants?.find((p) => p.user.id !== currentUserId)?.user;
+  const getOtherUser = (conv) => conv.participants?.find((p) => p.user.id !== currentUserId)?.user;
+  const isUnread = (conv) => {
+    const last = conv.messages?.[0];
+    return !!last && !last.read && last.senderId !== currentUserId;
+  };
 
-  const unreadCount = (conv) =>
-    conv.messages?.filter((m) => !m.read && m.senderId !== currentUserId).length || 0;
-
-  const filteredConvs = conversations.filter((c) => {
+  const q = search.trim().toLowerCase();
+  const visibleConvs = conversations.filter((c) => {
     const other = getOtherUser(c);
     if (!other) return false;
-    const name = other.name && other.surname ? `${other.name} ${other.surname}` : other.username;
-    return name.toLowerCase().includes(search.toLowerCase());
+    if (filter === "unread" && !isUnread(c)) return false;
+    return !q || displayName(other).toLowerCase().includes(q) || other.username.toLowerCase().includes(q);
   });
-
-  const filteredFollowings = followings.filter((u) => {
-    const name = u.name && u.surname ? `${u.name} ${u.surname}` : u.username;
-    return name.toLowerCase().includes(search.toLowerCase());
-  });
+  const unreadTotal = conversations.filter(isUnread).length;
+  const visibleFollowings = followings.filter(
+    (u) => !q || displayName(u).toLowerCase().includes(q) || u.username.toLowerCase().includes(q)
+  );
 
   const otherUser = active ? getOtherUser(active) : null;
+  const showReceipts = myReadReceipts && otherUser?.readReceipts !== false;
+  const lastMine = [...messages].reverse().find((m) => m.senderId === currentUserId && !m.optimistic);
+  const days = groupMessages(messages);
+  // Full history for this chat hasn't arrived from the server yet.
+  const loadingThread = !!active && initialActive?.id !== active.id;
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden" style={{ height: "calc(100vh - 120px)" }}>
-      <div className="flex h-full">
-
-        {/* ── Sidebar ── */}
-        <div className="w-72 border-r border-gray-100 flex flex-col flex-shrink-0">
-          {/* Header */}
-          <div className="p-4 border-b border-gray-100">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="font-bold text-gray-900 text-lg">Messages</h2>
+    <div className="max-w-[1240px] mx-auto pt-6 pb-6">
+      <div className="flex gap-4 h-[calc(100vh-112px)] min-h-[560px]">
+        {/* ── Inbox ── */}
+        <section
+          aria-label="Inbox"
+          className={`${active ? "hidden md:flex" : "flex"} w-full md:w-[380px] flex-shrink-0 bg-white rounded-2xl border border-gray-200 flex-col overflow-hidden`}
+        >
+          <div className="p-5 pb-3 flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <h1 className="text-2xl font-bold text-gray-900">{showNewChat ? "New message" : "Inbox"}</h1>
               <button
-                onClick={() => setShowNewChat((v) => !v)}
-                className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all duration-200 ${showNewChat ? "bg-blue-600 text-white" : "bg-gray-100 hover:bg-blue-50 text-gray-500 hover:text-blue-600"}`}
-                title="New message"
+                onClick={() => {
+                  setShowNewChat((v) => !v);
+                  setSearch("");
+                }}
+                className={`h-10 px-4 rounded-xl text-sm font-semibold transition-colors ${
+                  showNewChat ? "bg-gray-100 text-gray-800 hover:bg-gray-200" : "bg-blue-600 text-white hover:bg-blue-700"
+                }`}
               >
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
-                </svg>
+                {showNewChat ? "Cancel" : "New message"}
               </button>
             </div>
-            <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-3 py-2">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
-              </svg>
+
+            <label className="flex items-center gap-2 h-11 px-3 rounded-xl bg-gray-100 text-gray-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500">
+              <Icon name="search" size={16} />
+              <span className="sr-only">{showNewChat ? "Search people you follow" : "Search conversations"}</span>
               <input
-                className="flex-1 outline-none bg-transparent text-sm placeholder-gray-400"
-                placeholder={showNewChat ? "Search people..." : "Search messages..."}
+                className="flex-1 min-w-0 outline-none bg-transparent text-sm text-gray-900 placeholder-gray-500"
+                placeholder={showNewChat ? "Search people you follow" : "Search conversations"}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
-            </div>
+            </label>
+
+            {!showNewChat && (
+              <div role="tablist" aria-label="Filter conversations" className="flex gap-2">
+                {[
+                  { id: "all", label: "All" },
+                  { id: "unread", label: unreadTotal ? `Unread · ${unreadTotal}` : "Unread" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    role="tab"
+                    aria-selected={filter === tab.id}
+                    onClick={() => setFilter(tab.id)}
+                    className={`h-9 px-4 rounded-full text-[13px] font-semibold transition-colors ${
+                      filter === tab.id ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          {/* New chat — people to message */}
-          {showNewChat ? (
-            <div className="flex-1 overflow-y-auto">
-              <p className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-4 py-2">People you follow</p>
-              {filteredFollowings.length === 0 ? (
-                <p className="text-sm text-gray-400 text-center py-8">No one found</p>
-              ) : (
-                filteredFollowings.map((u) => {
-                  const name = u.name && u.surname ? `${u.name} ${u.surname}` : u.username;
-                  return (
+          <div className="flex-1 overflow-y-auto px-3 pb-3">
+            {showNewChat ? (
+              <>
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wider px-2 py-2">People you follow</p>
+                {visibleFollowings.length === 0 ? (
+                  <p className="text-sm text-gray-500 text-center py-10">No one found</p>
+                ) : (
+                  visibleFollowings.map((u) => (
                     <button
                       key={u.id}
                       onClick={() => startNewChat(u)}
                       disabled={startingChat === u.id}
-                      className="w-full flex items-center gap-3 px-4 py-3 hover:bg-gray-50 transition-colors text-left"
+                      className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-gray-50 text-start"
                     >
-                      <Image src={u.avatar || "/noAvatar.png"} alt="" width={40} height={40} className="w-10 h-10 rounded-full object-cover flex-shrink-0" />
-                      <div className="flex-1 min-w-0">
-                        <p className="font-semibold text-sm text-gray-800 truncate">{name}</p>
-                        <p className="text-xs text-gray-400">@{u.username}</p>
-                      </div>
+                      <Avatar user={u} size={44} />
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-semibold text-[15px] text-gray-900 truncate">{displayName(u)}</span>
+                        <span className="block text-xs text-gray-500">@{u.username}</span>
+                      </span>
                       {startingChat === u.id ? (
-                        <div className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                        <span className="w-4 h-4 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
                       ) : (
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                        </svg>
+                        <Icon name="message" size={18} className="text-gray-400" />
                       )}
                     </button>
-                  );
-                })
-              )}
-            </div>
-          ) : (
-            /* Conversation list */
-            <div className="flex-1 overflow-y-auto">
-              {filteredConvs.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full pb-8 px-4">
-                  <div className="w-12 h-12 bg-gray-100 rounded-full flex items-center justify-center mb-3">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#9ca3af" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-                    </svg>
-                  </div>
-                  <p className="text-sm text-gray-400 font-medium text-center">No conversations yet</p>
-                  <button onClick={() => setShowNewChat(true)} className="mt-2 text-xs text-blue-500 font-semibold hover:text-blue-600">
+                  ))
+                )}
+              </>
+            ) : visibleConvs.length === 0 ? (
+              <div className="flex flex-col items-center justify-center text-center h-full pb-10 px-6">
+                <div className="w-12 h-12 rounded-full bg-gray-100 text-gray-500 flex items-center justify-center mb-3">
+                  <Icon name="message" size={22} />
+                </div>
+                <p className="text-sm font-semibold text-gray-900">
+                  {filter === "unread" ? "You're all caught up" : q ? "No conversations match" : "No conversations yet"}
+                </p>
+                {filter === "all" && !q && (
+                  <button onClick={() => setShowNewChat(true)} className="mt-2 text-sm font-semibold text-blue-600 hover:text-blue-800">
                     Start a new chat
                   </button>
-                </div>
-              ) : (
-                filteredConvs.map((conv) => {
+                )}
+              </div>
+            ) : (
+              <ul className="flex flex-col gap-1">
+                {visibleConvs.map((conv) => {
                   const other = getOtherUser(conv);
-                  if (!other) return null;
-                  const name = other.name && other.surname ? `${other.name} ${other.surname}` : other.username;
-                  const lastMsg = conv.messages?.[0];
-                  const unread = unreadCount(conv);
+                  const last = conv.messages?.[0];
+                  const unread = isUnread(conv);
                   const isActive = active?.id === conv.id;
-
                   return (
-                    <button
-                      key={conv.id}
-                      onClick={() => openConversation(conv)}
-                      className={`w-full flex items-center gap-3 px-4 py-3 transition-colors text-left ${isActive ? "bg-blue-50" : "hover:bg-gray-50"}`}
-                    >
-                      <div className="relative flex-shrink-0">
-                        <Image src={other.avatar || "/noAvatar.png"} alt="" width={44} height={44} className="w-11 h-11 rounded-full object-cover" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between">
-                          <p className={`text-sm truncate ${unread > 0 ? "font-bold text-gray-900" : "font-semibold text-gray-700"}`}>{name}</p>
-                          {lastMsg && <span className="text-[10px] text-gray-400 flex-shrink-0 ml-1">{timeAgo(lastMsg.createdAt)}</span>}
-                        </div>
-                        <p className={`text-xs truncate ${unread > 0 ? "text-gray-700 font-medium" : "text-gray-400"}`}>
-                          {lastMsg ? (lastMsg.senderId === currentUserId ? `You: ${lastMsg.text}` : lastMsg.text) : "No messages yet"}
-                        </p>
-                      </div>
-                      {unread > 0 && (
-                        <span className="w-5 h-5 bg-blue-600 text-white text-[10px] font-bold rounded-full flex items-center justify-center flex-shrink-0">
-                          {unread > 9 ? "9+" : unread}
+                    <li key={conv.id}>
+                      <button
+                        onClick={() => openConversation(conv)}
+                        aria-current={isActive ? "true" : undefined}
+                        className={`w-full flex gap-3 p-3 rounded-2xl text-start transition-colors ${
+                          isActive ? "bg-blue-50" : "hover:bg-gray-50"
+                        }`}
+                      >
+                        <Avatar user={other} size={44} />
+                        <span className="flex-1 min-w-0">
+                          <span className="flex items-center justify-between gap-2">
+                            <span className={`text-[15px] truncate ${unread ? "font-bold text-gray-900" : "font-semibold text-gray-900"}`}>
+                              {displayName(other)}
+                            </span>
+                            {unread ? (
+                              <span className="w-2.5 h-2.5 rounded-full bg-blue-600 flex-shrink-0" aria-label="Unread" />
+                            ) : last ? (
+                              <span className="text-xs text-gray-500 flex-shrink-0">{listTime(last.createdAt)}</span>
+                            ) : null}
+                          </span>
+                          <span
+                            className={`block mt-0.5 text-[13px] leading-snug line-clamp-2 ${
+                              unread ? "text-gray-900 font-semibold" : "text-gray-600"
+                            }`}
+                          >
+                            {last ? (last.senderId === currentUserId ? `You: ${last.text}` : last.text) : "No messages yet"}
+                          </span>
                         </span>
-                      )}
-                    </button>
+                      </button>
+                    </li>
                   );
-                })
-              )}
-            </div>
-          )}
-        </div>
+                })}
+              </ul>
+            )}
+          </div>
+        </section>
 
-        {/* ── Chat area ── */}
+        {/* ── Thread ── */}
         {active && otherUser ? (
-          <div className="flex-1 flex flex-col min-w-0">
-            {/* Chat header */}
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-gray-100 flex-shrink-0">
-              <Link href={`/profile/${otherUser.username}`} className="flex items-center gap-3 group flex-1 min-w-0">
-                <Image src={otherUser.avatar || "/noAvatar.png"} alt="" width={40} height={40} className="w-10 h-10 rounded-full object-cover ring-2 ring-transparent group-hover:ring-blue-300 transition-all flex-shrink-0" />
-                <div className="min-w-0">
-                  <p className="font-bold text-gray-900 text-sm group-hover:text-blue-600 transition-colors truncate">
-                    {otherUser.name && otherUser.surname ? `${otherUser.name} ${otherUser.surname}` : otherUser.username}
-                  </p>
-                  <p className="text-xs text-gray-400">@{otherUser.username}</p>
-                </div>
+          <section aria-label={`Conversation with ${displayName(otherUser)}`} className="flex-1 min-w-0 bg-white rounded-2xl border border-gray-200 flex flex-col overflow-hidden">
+            <header className="flex items-center gap-3 px-5 py-4 border-b border-gray-100 flex-shrink-0">
+              <button
+                onClick={closeConversation}
+                aria-label="Back to inbox"
+                className="md:hidden w-10 h-10 -ms-2 rounded-xl flex items-center justify-center text-gray-700 hover:bg-gray-100"
+              >
+                <Icon name="chevronRight" size={20} className="rotate-180 rtl:rotate-0" />
+              </button>
+              <Avatar user={otherUser} size={48} />
+              <div className="flex-1 min-w-0">
+                <p className="text-lg font-bold text-gray-900 truncate">{displayName(otherUser)}</p>
+                <p className="text-sm text-gray-500 truncate">@{otherUser.username}</p>
+              </div>
+              <Link
+                href={`/profile/${otherUser.username}`}
+                className="h-10 px-4 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm font-semibold text-gray-800 flex items-center"
+              >
+                Profile
               </Link>
-            </div>
+            </header>
 
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-4 py-4 flex flex-col gap-2">
-              {messages.length === 0 ? (
-                <div className="flex flex-col items-center justify-center h-full">
-                  <div className="w-16 h-16 bg-blue-50 rounded-full flex items-center justify-center mb-3">
-                    <Image src={otherUser.avatar || "/noAvatar.png"} alt="" width={40} height={40} className="w-10 h-10 rounded-full object-cover" />
-                  </div>
-                  <p className="text-sm font-semibold text-gray-700">
-                    {otherUser.name && otherUser.surname ? `${otherUser.name} ${otherUser.surname}` : otherUser.username}
-                  </p>
-                  <p className="text-xs text-gray-400 mt-1">Say hello 👋</p>
+            <div className="flex-1 overflow-y-auto px-5 py-5">
+              {loadingThread ? (
+                <div className="h-full flex items-center justify-center" role="status" aria-label="Loading messages">
+                  <span className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : messages.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-center">
+                  <Avatar user={otherUser} size={64} />
+                  <p className="mt-3 text-base font-semibold text-gray-900">{displayName(otherUser)}</p>
+                  <p className="text-sm text-gray-500 mt-1">Say hello to start the conversation.</p>
                 </div>
               ) : (
-                <>
-                  {messages.map((msg, i) => {
-                    const isMe = msg.senderId === currentUserId;
-                    const showAvatar = !isMe && (i === 0 || messages[i - 1]?.senderId !== msg.senderId);
-                    return (
-                      <div key={msg.id} className={`flex items-end gap-2 ${isMe ? "justify-end" : "justify-start"}`}>
-                        {!isMe && (
-                          <div className="w-7 flex-shrink-0">
-                            {showAvatar && (
-                              <Image src={otherUser.avatar || "/noAvatar.png"} alt="" width={28} height={28} className="w-7 h-7 rounded-full object-cover" />
-                            )}
-                          </div>
-                        )}
-                        <div className={`max-w-[65%] flex flex-col ${isMe ? "items-end" : "items-start"}`}>
-                          <div className={`px-4 py-2.5 rounded-2xl text-sm ${
-                            isMe
-                              ? "bg-blue-600 text-white rounded-br-sm"
-                              : "bg-gray-100 text-gray-800 rounded-bl-sm"
-                          } ${msg.optimistic ? "opacity-70" : ""}`}>
-                            <p className="leading-relaxed">{msg.text}</p>
-                          </div>
-                          <span className="text-[10px] text-gray-400 mt-0.5 px-1">
-                            {formatTime(msg.createdAt)}
-                            {isMe && !msg.optimistic && (
-                              <span className="ml-1">{msg.read ? "✓✓" : "✓"}</span>
-                            )}
-                          </span>
-                        </div>
+                <div className="flex flex-col gap-5">
+                  {days.map((day) => (
+                    <div key={day.label} className="flex flex-col gap-4">
+                      <div className="flex items-center gap-3" role="separator" aria-label={day.label}>
+                        <span className="flex-1 h-px bg-gray-200" />
+                        <span className="text-xs font-semibold text-gray-500 uppercase tracking-wider">{day.label}</span>
+                        <span className="flex-1 h-px bg-gray-200" />
                       </div>
-                    );
-                  })}
+                      {day.runs.map((run) => {
+                        const isMe = run.senderId === currentUserId;
+                        return (
+                          <div
+                            key={run.messages[0].id}
+                            className={`flex flex-col gap-1 max-w-[75%] md:max-w-[62%] ${isMe ? "self-end items-end" : "self-start items-start"}`}
+                          >
+                            <p className="text-xs font-semibold text-gray-500 mb-0.5">
+                              {isMe ? "You" : otherUser.name || otherUser.username} · {clock(run.messages[0].createdAt)}
+                            </p>
+                            {run.messages.map((msg, i) => {
+                              const first = i === 0;
+                              const shape = isMe
+                                ? first ? "rounded-2xl rounded-br-md" : "rounded-2xl rounded-tr-md rounded-br-md"
+                                : first ? "rounded-2xl rounded-bl-md" : "rounded-2xl rounded-tl-md rounded-bl-md";
+                              return (
+                                <p
+                                  key={msg.id}
+                                  className={`px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap break-words ${shape} ${
+                                    isMe ? "bg-blue-600 text-white" : "bg-gray-100 text-gray-900"
+                                  } ${msg.optimistic ? "opacity-70" : ""}`}
+                                >
+                                  {msg.text}
+                                </p>
+                              );
+                            })}
+                            {isMe && run.messages.some((m) => m.id === lastMine?.id) && (
+                              <span className="text-xs text-gray-500">
+                                {showReceipts && lastMine.read ? "Seen" : "Sent"}
+                              </span>
+                            )}
+                            {isMe && run.messages[run.messages.length - 1].optimistic && (
+                              <span className="text-xs text-gray-500">Sending…</span>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ))}
                   <div ref={messagesEndRef} />
-                </>
+                </div>
               )}
             </div>
 
-            {/* Input */}
-            <div className="px-4 py-3 border-t border-gray-100 flex-shrink-0">
-              <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 focus-within:border-blue-400 focus-within:bg-white rounded-2xl px-4 py-2.5 transition-all duration-200">
-                <input
+            <div className="px-5 pb-5 pt-2 flex flex-col gap-2.5 flex-shrink-0">
+              <div className="flex gap-2 flex-wrap" aria-label="Quick replies">
+                {QUICK_REPLIES.map((reply) => (
+                  <button
+                    key={reply}
+                    onClick={() => send(reply)}
+                    disabled={sending}
+                    className="h-9 px-3.5 rounded-full border border-gray-200 bg-white text-[13px] font-medium text-gray-800 hover:bg-gray-50 disabled:opacity-50"
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+              {sendError && (
+                <p role="alert" className="text-sm text-red-600">{sendError}</p>
+              )}
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  send();
+                }}
+                className="flex items-end gap-2 bg-gray-100 rounded-2xl p-2 ps-4 focus-within:bg-white focus-within:ring-2 focus-within:ring-blue-500"
+              >
+                <label htmlFor="message-input" className="sr-only">Message {displayName(otherUser)}</label>
+                <textarea
+                  id="message-input"
                   ref={inputRef}
-                  className="flex-1 outline-none bg-transparent text-sm placeholder-gray-400"
-                  placeholder={`Message ${otherUser.name || otherUser.username}...`}
+                  rows={1}
+                  className="flex-1 min-w-0 self-center resize-none outline-none bg-transparent text-[15px] text-gray-900 placeholder-gray-500 py-2 max-h-32"
+                  placeholder={`Reply to ${otherUser.name || otherUser.username}…`}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(); } }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && !e.shiftKey) {
+                      e.preventDefault();
+                      send();
+                    }
+                  }}
                   maxLength={1000}
                 />
                 <button
-                  onClick={handleSend}
+                  type="submit"
                   disabled={!text.trim() || sending}
-                  className="w-8 h-8 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-200 disabled:cursor-not-allowed rounded-xl flex items-center justify-center transition-all duration-200 flex-shrink-0"
+                  className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white text-sm font-semibold flex items-center gap-2"
                 >
                   {sending ? (
-                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" aria-label="Sending" />
                   ) : (
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
-                    </svg>
+                    "Send"
                   )}
                 </button>
-              </div>
+              </form>
             </div>
-          </div>
+          </section>
         ) : (
-          /* Empty state */
-          <div className="flex-1 flex flex-col items-center justify-center text-center p-8">
-            <div className="w-20 h-20 bg-blue-50 rounded-full flex items-center justify-center mb-4">
-              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#3b82f6" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
-              </svg>
+          <section className="hidden md:flex flex-1 min-w-0 bg-white rounded-2xl border border-gray-200 flex-col items-center justify-center text-center p-8">
+            <div className="w-16 h-16 rounded-full bg-blue-50 text-blue-600 flex items-center justify-center mb-4">
+              <Icon name="message" size={28} />
             </div>
-            <h3 className="font-bold text-gray-900 text-lg mb-1">Your Messages</h3>
-            <p className="text-gray-400 text-sm mb-4">Select a conversation or start a new one</p>
+            <h2 className="text-lg font-bold text-gray-900">Your messages</h2>
+            <p className="text-sm text-gray-500 mt-1 mb-4">Pick a conversation from your inbox, or start a new one.</p>
             <button
               onClick={() => setShowNewChat(true)}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl text-sm font-semibold transition-all duration-200 hover:shadow-md hover:shadow-blue-200"
+              className="h-11 px-5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold"
             >
-              New Message
+              New message
             </button>
-          </div>
+          </section>
         )}
       </div>
     </div>

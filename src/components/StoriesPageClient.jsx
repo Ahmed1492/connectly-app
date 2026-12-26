@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Icon from "@/components/Icon";
 import { useState } from "react";
 import OpenedStory from "@/components/OpenedStory";
 import { addStory } from "@/lib/actions";
@@ -68,7 +69,7 @@ export default function StoriesPageClient({ groups, currentUserId }) {
         {groups.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12">
             <div className="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mb-3">
-              <span className="text-3xl">📸</span>
+              <Icon name="camera" size={28} className="text-gray-400" />
             </div>
             <p className="text-gray-500 font-semibold">No stories yet</p>
             <p className="text-gray-400 text-sm mt-1">Be the first to share a story!</p>

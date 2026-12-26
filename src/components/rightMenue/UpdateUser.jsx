@@ -2,9 +2,11 @@
 
 import { updateProfile } from "@/lib/actions";
 import Image from "next/image";
+import Icon from "@/components/Icon";
 import { useRouter } from "next/navigation";
 import React, { useActionState, useState, useRef } from "react";
 import UpdateButton from "@/components/rightMenue/UpdateButton";
+import Portal from "@/components/Portal";
 
 const fields = [
   { name: "name", label: "First Name", placeholder: "Ahmed" },
@@ -75,7 +77,7 @@ function CoverUploader({ currentCover, onUpload }) {
             <div className="absolute inset-0 bg-black/0 hover:bg-black/30 transition-all duration-200 flex items-center justify-center gap-2">
               <div className="opacity-0 hover:opacity-100 transition-opacity duration-200 flex flex-col items-center gap-1">
                 <div className="w-10 h-10 bg-white/90 rounded-full flex items-center justify-center shadow-lg">
-                  <span className="text-lg">📷</span>
+                  <Icon name="camera" size={18} className="text-gray-700" />
                 </div>
                 <span className="text-white text-xs font-semibold bg-black/50 px-2 py-0.5 rounded-full">
                   Change Cover
@@ -88,7 +90,7 @@ function CoverUploader({ currentCover, onUpload }) {
             isDragging ? "bg-blue-50" : "bg-gray-50"
           }`}>
             <div className="w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
-              <span className="text-xl">🖼️</span>
+              <Icon name="image" size={20} className="text-blue-600" />
             </div>
             <p className="text-sm font-medium text-gray-500">
               {isDragging ? "Drop it here!" : "Click or drag to upload"}
@@ -115,11 +117,12 @@ function CoverUploader({ currentCover, onUpload }) {
   );
 }
 
-export default function UpdateUser({ user }) {
+// renderTrigger(open) lets another page (e.g. Settings) supply its own button.
+export default function UpdateUser({ user, renderTrigger }) {
   const [isOpen, setIsOpen] = useState(false);
   const [coverUrl, setCoverUrl] = useState(null);
   const router = useRouter();
-  const [state, formAction] = useActionState(updateProfile, { sucess: false, error: false });
+  const [state, formAction] = useActionState(updateProfile, { success: false, error: false });
 
   const handleClose = () => {
     setIsOpen(false);
@@ -140,15 +143,20 @@ export default function UpdateUser({ user }) {
 
   return (
     <>
-      <button
-        onClick={() => setIsOpen(true)}
-        className="text-xs font-semibold text-blue-500 hover:text-blue-600 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-all duration-200"
-      >
-        Edit Profile
-      </button>
+      {renderTrigger ? (
+        renderTrigger(() => setIsOpen(true))
+      ) : (
+        <button
+          onClick={() => setIsOpen(true)}
+          className="text-xs font-semibold text-blue-500 hover:text-blue-600 bg-blue-50 hover:bg-blue-100 px-3 py-1.5 rounded-lg transition-all duration-200"
+        >
+          Edit Profile
+        </button>
+      )}
 
       {isOpen && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in">
+        <Portal>
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[60] p-4 animate-fade-in">
           <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg max-h-[90vh] overflow-y-auto animate-scale-in">
             {/* Header */}
             <div className="flex items-center justify-between p-5 border-b border-gray-100">
@@ -172,7 +180,7 @@ export default function UpdateUser({ user }) {
               />
 
               <p className="text-xs text-gray-400 bg-blue-50 rounded-xl px-3 py-2.5 flex items-center gap-2">
-                <span>💡</span>
+                <Icon name="bulb" size={14} className="text-blue-500 flex-shrink-0" />
                 To change your avatar or username, use the account settings in the navbar.
               </p>
 
@@ -220,6 +228,7 @@ export default function UpdateUser({ user }) {
             </form>
           </div>
         </div>
+        </Portal>
       )}
     </>
   );

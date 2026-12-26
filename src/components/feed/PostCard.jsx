@@ -7,10 +7,13 @@ import PostInteractions from "@/components/feed/PostInteractions";
 import PostInfo from "@/components/feed/PostInfo";
 import PostModal from "@/components/feed/PostModal";
 import CommentList from "@/components/feed/CommentList";
+import Portal from "@/components/Portal";
 
 export default function PostCard({ post, userId, comments, autoOpenComments = false }) {
   const [modalOpen, setModalOpen] = useState(false);
   const [showComments, setShowComments] = useState(autoOpenComments);
+  const [commentCount, setCommentCount] = useState(post._count.comments);
+  const changeCommentCount = (delta) => setCommentCount((n) => Math.max(0, n + delta));
 
   return (
     <>
@@ -27,7 +30,6 @@ export default function PostCard({ post, userId, comments, autoOpenComments = fa
                 width={40}
                 height={40}
               />
-              <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-400 rounded-full border-2 border-white shadow-sm" />
             </div>
             <div className="flex flex-col">
               <span className="text-gray-800 font-bold text-sm group-hover/user:text-blue-600 transition-colors duration-200">
@@ -76,26 +78,31 @@ export default function PostCard({ post, userId, comments, autoOpenComments = fa
         {/* Interactions */}
         <PostInteractions
           postId={post.id}
+          userId={userId}
           likes={post.likes.map((like) => like.userId)}
-          commentNumber={post._count.comments}
+          commentNumber={commentCount}
           onCommentClick={() => setShowComments((v) => !v)}
         />
 
         {/* Inline comments */}
         {showComments && (
           <div className="border-t border-gray-100 pt-4 animate-slide-up">
-            <CommentList comments={comments} postId={post.id} />
+            <CommentList comments={comments} postId={post.id} onCountChange={changeCommentCount} />
           </div>
         )}
       </article>
 
       {modalOpen && (
+        <Portal>
         <PostModal
           post={post}
           userId={userId}
           comments={comments}
+          commentCount={commentCount}
+          onCountChange={changeCommentCount}
           onClose={() => setModalOpen(false)}
         />
+        </Portal>
       )}
     </>
   );

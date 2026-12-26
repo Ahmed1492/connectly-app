@@ -9,10 +9,11 @@ export const dynamic = "force-dynamic";
 
 export default async function PostPage({ params }) {
   const { postId } = await params;
+  if (!/^\d+$/.test(postId) || Number(postId) > 2147483647) return notFound();
   const { userId } = await auth();
 
   const post = await prisma.post.findUnique({
-    where: { id: parseInt(postId) },
+    where: { id: Number(postId) },
     include: {
       user: true,
       likes: { select: { userId: true } },

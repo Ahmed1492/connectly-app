@@ -1,43 +1,40 @@
 "use client";
 
 import { useTheme } from "@/components/ThemeProvider";
+import Icon from "@/components/Icon";
 
 export default function DarkModeToggle() {
   const { dark, toggle } = useTheme();
 
   return (
-    <div className="flex items-center justify-between p-4 rounded-2xl bg-gradient-to-r from-blue-50 to-indigo-50 dark:from-gray-800 dark:to-gray-700 border border-blue-100 dark:border-gray-600">
+    <div className="flex items-center justify-between gap-4 p-3 rounded-xl">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-white dark:bg-gray-700 flex items-center justify-center shadow-sm text-xl">
-          {dark ? "🌙" : "☀️"}
-        </div>
-        <div>
-          <p className="font-bold text-sm text-gray-900 dark:text-white">
-            {dark ? "Dark Mode" : "Light Mode"}
-          </p>
+        <span className="w-9 h-9 rounded-xl bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 flex items-center justify-center flex-shrink-0">
+          <Icon name={dark ? "moon" : "sun"} size={18} />
+        </span>
+        <div id="setting-dark-mode">
+          <p className="text-sm font-semibold text-gray-900 dark:text-white">Dark mode</p>
           <p className="text-xs text-gray-500 dark:text-gray-400">
-            {dark ? "Switch to light theme" : "Switch to dark theme"}
+            {dark ? "On: using the dark theme" : "Off: using the light theme"}
           </p>
         </div>
       </div>
 
-      {/* Toggle switch */}
       <button
+        type="button"
+        role="switch"
+        aria-checked={dark}
+        aria-labelledby="setting-dark-mode"
         onClick={toggle}
-        className={`relative w-14 h-7 rounded-full transition-all duration-300 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 ${
-          dark
-            ? "bg-gradient-to-r from-blue-600 to-indigo-500 shadow-lg shadow-blue-500/30"
-            : "bg-gray-200"
+        className={`w-11 h-6 rounded-full relative transition-colors flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 ${
+          dark ? "bg-blue-600" : "bg-gray-300"
         }`}
-        aria-label="Toggle dark mode"
       >
-        <div
-          className={`absolute top-0.5 w-6 h-6 bg-white rounded-full shadow-md transition-all duration-300 flex items-center justify-center text-xs ${
-            dark ? "translate-x-7" : "translate-x-0.5"
+        <span
+          className={`absolute top-0.5 left-0 w-5 h-5 bg-white rounded-full shadow transition-transform ${
+            dark ? "translate-x-[22px]" : "translate-x-0.5"
           }`}
-        >
-          {dark ? "🌙" : "☀️"}
-        </div>
+        />
       </button>
     </div>
   );

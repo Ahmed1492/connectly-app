@@ -1,6 +1,7 @@
 import prisma from "@/lib/client";
 import { auth } from "@clerk/nextjs/server";
 import Image from "next/image";
+import NoCoverBackground from "@/components/NoCoverBackground";
 import Link from "next/link";
 import React from "react";
 
@@ -20,11 +21,13 @@ export default async function ProfileCart() {
       {/* Cover */}
       <div className="h-28 relative group/cover overflow-hidden">
         {user.cover && user.cover !== "/noCover.jpg" ? (
-          <Image src={user.cover} alt="" fill className="object-cover group-hover/cover:scale-105 transition-transform duration-500" />
+          <>
+            <Image src={user.cover} alt="" fill className="object-cover group-hover/cover:scale-105 transition-transform duration-500" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/10 to-transparent" />
+          </>
         ) : (
-          <div className="w-full h-full bg-gradient-to-br from-blue-400 via-indigo-500 to-purple-600" />
+          <NoCoverBackground />
         )}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/40 via-black/10 to-transparent" />
       </div>
 
       <div className="px-4 pb-5">
@@ -38,7 +41,9 @@ export default async function ProfileCart() {
               width={56}
               height={56}
             />
-            <span className="absolute bottom-0.5 right-0.5 w-3.5 h-3.5 bg-green-400 rounded-full border-2 border-white shadow-sm" />
+            {user.showOnlineStatus && (
+              <span className="absolute bottom-0.5 end-0.5 w-3.5 h-3.5 bg-green-400 rounded-full border-2 border-white shadow-sm" />
+            )}
           </div>
         </div>
 

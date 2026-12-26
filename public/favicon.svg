@@ -1,10 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <defs>
-    <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" style="stop-color:#2563eb;stop-opacity:1" />
-      <stop offset="100%" style="stop-color:#6366f1;stop-opacity:1" />
-    </linearGradient>
-  </defs>
-  <rect width="32" height="32" rx="8" fill="url(#grad)"/>
-  <text x="16" y="23" font-family="Arial Black, sans-serif" font-size="18" font-weight="900" fill="white" text-anchor="middle">C</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 56 56">
+  <circle cx="24" cy="32" r="14" fill="none" stroke="#2563eb" stroke-width="7"/>
+  <circle cx="40" cy="32" r="14" fill="none" stroke="#60a5fa" stroke-width="7"/>
+  <path d="M27.6 18.5 A14 14 0 0 1 35.5 24" fill="none" stroke="#2563eb" stroke-width="7"/>
 </svg>

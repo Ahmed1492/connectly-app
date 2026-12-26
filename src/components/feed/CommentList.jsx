@@ -6,10 +6,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { useOptimistic, useState } from "react";
 import CommentInfo from "@/components/feed/CommentInfo";
+import Icon from "@/components/Icon";
 
 const EMOJIS = ["😀", "😂", "❤️", "👍", "🔥", "😍", "🎉", "😢", "😮", "🙏"];
 
-export default function CommentList({ comments, postId }) {
+export default function CommentList({ comments, postId, onCountChange }) {
   const { user } = useUser();
   const [commentState, setCommentState] = useState(comments);
   const [desc, setDesc] = useState("");
@@ -41,6 +42,7 @@ export default function CommentList({ comments, postId }) {
     try {
       const created = await addComment(postId, desc);
       setCommentState((prev) => [created, ...prev]);
+      onCountChange?.(1);
       setDesc("");
     } catch (error) {
       console.log(error);
@@ -49,6 +51,7 @@ export default function CommentList({ comments, postId }) {
 
   const handleSetDelete = (id) => {
     setCommentState((prev) => prev.filter((c) => c.id !== id));
+    onCountChange?.(-1);
     setDeletedId(id);
   };
 
@@ -77,9 +80,10 @@ export default function CommentList({ comments, postId }) {
             <button
               type="button"
               onClick={() => setShowEmojis(!showEmojis)}
-              className="text-lg hover:scale-110 transition-transform duration-200"
+              className="text-gray-400 hover:text-amber-500 hover:scale-110 transition-all duration-200"
+              aria-label="Add emoji"
             >
-              😊
+              <Icon name="smile" size={20} />
             </button>
             {showEmojis && (
               <div className="absolute bottom-8 right-0 bg-white border border-gray-100 rounded-xl shadow-lg p-2 flex flex-wrap gap-1 w-[14rem] z-50 animate-scale-in">

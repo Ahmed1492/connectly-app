@@ -3,6 +3,8 @@ import { deletePost, updatePost } from "@/lib/actions";
 import Image from "next/image";
 import React, { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import Portal from "@/components/Portal";
+import Icon from "@/components/Icon";
 
 /* ── Delete Confirm Dialog ── */
 function DeleteDialog({ onConfirm, onCancel, loading }) {
@@ -225,7 +227,8 @@ export default function PostInfo({ post, onView }) {
             open ? "bg-gray-100 text-blue-600" : "hover:bg-gray-100 text-gray-400 hover:text-gray-600"
           }`}
         >
-          <Image src="/more.png" width={18} height={18} alt="More options" />
+          <Icon name="more" size={20} />
+          <span className="sr-only">More options</span>
         </button>
 
         {open && (
@@ -273,19 +276,23 @@ export default function PostInfo({ post, onView }) {
       </div>
 
       {showDelete && (
-        <DeleteDialog
-          loading={deleteLoading}
-          onConfirm={handleDelete}
-          onCancel={() => { if (!deleteLoading) setShowDelete(false); }}
-        />
+        <Portal>
+          <DeleteDialog
+            loading={deleteLoading}
+            onConfirm={handleDelete}
+            onCancel={() => { if (!deleteLoading) setShowDelete(false); }}
+          />
+        </Portal>
       )}
 
       {showEdit && (
-        <EditModal
-          post={post}
-          onClose={() => setShowEdit(false)}
-          onSaved={handleSaved}
-        />
+        <Portal>
+          <EditModal
+            post={post}
+            onClose={() => setShowEdit(false)}
+            onSaved={handleSaved}
+          />
+        </Portal>
       )}
     </>
   );

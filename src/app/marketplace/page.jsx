@@ -1,6 +1,7 @@
 import LeftMenue from "@/components/leftMenue/LeftMenue";
 import RightMenue from "@/components/rightMenue/RightMenue";
 import Image from "next/image";
+import Icon from "@/components/Icon";
 
 export const dynamic = "force-dynamic";
 
@@ -23,9 +24,9 @@ export default function MarketplacePage() {
       </div>
       <div className="w-full lg:w-[70%] xl:w-[50%] flex flex-col gap-5 pb-10">
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-5">
-          <h1 className="font-bold text-gray-900 text-xl mb-3">🛍️ Marketplace</h1>
+          <h1 className="font-bold text-gray-900 text-xl mb-3 flex items-center gap-2"><Icon name="marketplace" size={22} className="text-blue-600" />Marketplace</h1>
           <div className="flex items-center gap-2 bg-gray-50 border border-gray-200 rounded-xl px-4 py-2.5 mb-4">
-            <span className="text-gray-400">🔍</span>
+            <Icon name="search" size={16} className="text-gray-400" />
             <input className="flex-1 outline-none bg-transparent text-sm placeholder-gray-400" placeholder="Search marketplace..." />
           </div>
           <div className="flex gap-2 flex-wrap">
@@ -44,7 +45,7 @@ export default function MarketplacePage() {
               <div className="p-3">
                 <p className="font-bold text-gray-900 text-sm truncate">{item.title}</p>
                 <p className="text-blue-600 font-bold text-lg">{item.price}</p>
-                <p className="text-xs text-gray-400 mt-1">📍 {item.location} · {item.seller}</p>
+                <p className="text-xs text-gray-400 mt-1 flex items-center gap-1"><Icon name="mapPin" size={12} />{item.location} · {item.seller}</p>
                 <button className="mt-2 w-full bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-semibold py-1.5 rounded-xl transition-colors">View Item</button>
               </div>
             </div>

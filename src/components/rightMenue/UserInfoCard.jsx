@@ -4,6 +4,7 @@ import Image from "next/image";
 import React from "react";
 import UserInfoInteractions from "@/components/rightMenue/UserInfoCardInteractions";
 import UpdateUser from "@/components/rightMenue/UpdateUser";
+import Icon from "@/components/Icon";
 
 export default async function UserInfoCard({ user }) {
   const formattedDate = new Date(user.createdAt).toLocaleDateString("en-US", {
@@ -25,9 +26,9 @@ export default async function UserInfoCard({ user }) {
   }
 
   const infoItems = [
-    { icon: "/map.png", label: "Living in", value: user.city },
-    { icon: "/school.png", label: "Went to", value: user.school },
-    { icon: "/work.png", label: "Works at", value: user.work },
+    { icon: "mapPin", label: "Living in", value: user.city },
+    { icon: "courses", label: "Went to", value: user.school },
+    { icon: "briefcase", label: "Works at", value: user.work },
   ].filter((item) => item.value);
 
   return (
@@ -57,8 +58,8 @@ export default async function UserInfoCard({ user }) {
       <div className="flex flex-col gap-2.5">
         {infoItems.map((item) => (
           <div key={item.label} className="flex items-center gap-2.5 group">
-            <div className="w-7 h-7 flex items-center justify-center bg-blue-50 rounded-lg group-hover:bg-blue-100 transition-colors">
-              <Image src={item.icon} alt="" width={14} height={14} />
+            <div className="w-7 h-7 flex items-center justify-center bg-blue-50 text-blue-600 rounded-lg group-hover:bg-blue-100 transition-colors">
+              <Icon name={item.icon} size={14} />
             </div>
             <span className="text-xs text-gray-400">{item.label}</span>
             <span className="text-xs font-semibold text-gray-700">{item.value}</span>
@@ -67,8 +68,8 @@ export default async function UserInfoCard({ user }) {
 
         {user.website && (
           <div className="flex items-center gap-2.5 group">
-            <div className="w-7 h-7 flex items-center justify-center bg-blue-50 rounded-lg group-hover:bg-blue-100 transition-colors">
-              <Image src="/link.png" alt="" width={14} height={14} />
+            <div className="w-7 h-7 flex items-center justify-center bg-blue-50 text-blue-600 rounded-lg group-hover:bg-blue-100 transition-colors">
+              <Icon name="link" size={14} />
             </div>
             <a href={user.website} target="_blank" className="text-xs font-semibold text-blue-500 hover:underline truncate">
               {user.website}
@@ -77,8 +78,8 @@ export default async function UserInfoCard({ user }) {
         )}
 
         <div className="flex items-center gap-2.5 pt-1 border-t border-gray-100">
-          <div className="w-7 h-7 flex items-center justify-center bg-gray-50 rounded-lg">
-            <Image src="/date.png" alt="" width={14} height={14} />
+          <div className="w-7 h-7 flex items-center justify-center bg-gray-50 text-gray-500 rounded-lg">
+            <Icon name="events" size={14} />
           </div>
           <span className="text-xs text-gray-400">Joined {formattedDate}</span>
         </div>
@@ -91,6 +92,7 @@ export default async function UserInfoCard({ user }) {
           isUserBlocked={isUserBlocked}
           isFollowing={isFollowing}
           isFollowingSent={isFollowingSent}
+          acceptsRequests={user.allowFriendRequests !== false}
         />
       )}
     </div>
